@@ -97,15 +97,16 @@ jobs:
       - name: Extract squashfs and compute checksums
         run: |
           ls -lh build/live-image-amd64.hybrid.iso
+          mv build/live-image-amd64.hybrid.iso bastille-live-amd64.iso
 
           # Mount the ISO and extract the squashfs for the updater
           mkdir -p /mnt/bastille-iso
-          mount -o loop,ro build/live-image-amd64.hybrid.iso /mnt/bastille-iso
+          mount -o loop,ro bastille-live-amd64.iso /mnt/bastille-iso
           cp /mnt/bastille-iso/live/filesystem.squashfs bastille-live-amd64.squashfs
           umount /mnt/bastille-iso
 
           # Generate SHA256SUMS covering both the ISO and the raw squashfs
-          (cd build && sha256sum live-image-amd64.hybrid.iso) > bastille-amd64.iso.sha256
+          sha256sum bastille-live-amd64.iso > bastille-amd64.iso.sha256
           sha256sum bastille-live-amd64.squashfs       > bastille-amd64.squashfs.sha256
 
           # Combined SHA256SUMS (bastille-update reads this)
@@ -117,7 +118,7 @@ jobs:
         with:
           name: bastille-amd64
           path: |
-            build/live-image-amd64.hybrid.iso
+            bastille-live-amd64.iso
             bastille-live-amd64.squashfs
             SHA256SUMS-amd64
           retention-days: 7
@@ -141,27 +142,9 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
-          body: |
-            Automated build from commit ${{ github.sha }}.
-
-            ## Architectures
-            | Arch | File |
-            |------|------|
-            | x86_64 | `bastille-live-amd64.squashfs` · `bastille-live-amd64.iso` |
-            | ARM64  | `bastille-live-arm64.squashfs` · `bastille-live-arm64.iso`  |
-
-            ## Verify
-            ```
-            sha256sum -c SHA256SUMS
-            ```
-
-            ## Update
-            Boot into Bastille OS and run:
-            ```
-            bastille-update apply
-            ```
+          body_path: .github/release-notes-v1.2.0.md
           draft: false
           files: |
-            build/live-image-amd64.hybrid.iso
+            bastille-live-amd64.iso
             bastille-live-amd64.squashfs
             SHA256SUMS-amd64

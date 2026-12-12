@@ -141,6 +141,11 @@ def all_apps():
         if base.startswith("bastille-"):
             if base == "bastille-setup" or (base == "bastille-install" and not is_live()):
                 continue
+            # Mail and Messages are now sections in Communications. Hide stale
+            # desktop entries from existing installs while the app updater
+            # migrates their executables; the two legacy data directories stay.
+            if base in ("bastille-mail", "bastille-messages"):
+                continue
             out.append(a)
         elif "/flatpak/exports/" in path or "/.local/share/applications/" in path:
             out.append(a)

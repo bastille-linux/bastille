@@ -36,6 +36,21 @@ def app_icon(info, size=34):
         if names is None or any(theme.has_icon(n) for n in names):
             img = Gtk.Image.new_from_gicon(gi_)
             return icons.squircle(img, size)
+    # Flatpak may export a desktop entry before GTK has refreshed its icon
+    # theme. AppStream keeps the upstream icon keyed by the application ID, so
+    # use it as a fallback instead of replacing an installed app's identity
+    # with Bastille's generic tile.
+    app_id = (info.get_id() or "").removesuffix(".desktop")
+    names = [app_id]
+    if isinstance(gi_, Gio.ThemedIcon):
+        names.extend(gi_.get_names())
+    for name in dict.fromkeys(n for n in names if n):
+        try:
+            native = icons.native(name, size)
+            if native is not None:
+                return native
+        except Exception:  # noqa: BLE001
+            pass
     return icons.tile("generic", size)
 
 

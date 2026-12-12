@@ -11,11 +11,14 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
+import time
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gio, GLib, Gtk
+gi.require_version('Adw', '1')
+from gi.repository import Adw, Gio, GLib, Gtk
 
 import bdesign as bd
 import system
@@ -63,6 +66,324 @@ def switch_row(glyph, tone, title, desc, active, on_change):
     r = Row(glyph, tone, title, desc)
     r.append(toggle(active, on_change))
     return r
+
+
+# ── Sway Rices: named, reversible bundles of the supported desktop config ────
+
+RICE_ROOT = os.path.join(CONFIG_DIR, "rices")
+RICE_ACTIVE = os.path.join(CONFIG_DIR, "active-rice.json")
+RICE_BACKUPS = os.path.join(CONFIG_DIR, "rice-backups")
+RICE_HOME_FILES = (
+    ".config/sway/config",
+    ".config/foot/foot.ini",
+    ".config/swaylock/config",
+    ".config/bastille/user.css",
+    ".config/bastille/appearance.json",
+)
+RICE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def _rice_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _rice_write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temp = path + ".tmp"
+    with open(temp, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(temp, path)
+
+
+def _rice_id(name):
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "rice"
+    candidate, n = base, 2
+    while os.path.exists(os.path.join(RICE_ROOT, candidate)):
+        candidate = f"{base}-{n}"
+        n += 1
+    return candidate
+
+
+def _rice_profile(rice_id):
+    if not RICE_ID_RE.fullmatch(rice_id or ""):
+        return None
+    root = os.path.join(RICE_ROOT, rice_id)
+    manifest = _rice_json(os.path.join(root, "manifest.json"))
+    if not isinstance(manifest, dict) or manifest.get("schema") != 1:
+        return None
+    return {"id": rice_id, "root": root, **manifest}
+
+
+def _rice_profiles():
+    os.makedirs(RICE_ROOT, exist_ok=True)
+    out = []
+    for rice_id in sorted(os.listdir(RICE_ROOT)):
+        profile = _rice_profile(rice_id)
+        if profile:
+            out.append(profile)
+    return out
+
+
+def _rice_active_id():
+    state = _rice_json(RICE_ACTIVE, {})
+    return state.get("id", "") if isinstance(state, dict) else ""
+
+
+def _rice_home_path(relative):
+    return os.path.join(os.path.expanduser("~"), relative)
+
+
+def _rice_store_home(source_home, profile_home):
+    os.makedirs(profile_home, exist_ok=True)
+    for relative in RICE_HOME_FILES:
+        source = os.path.join(source_home, relative)
+        if relative == ".config/sway/config" and not os.path.isfile(source):
+            source = "/etc/skel/.config/sway/config"
+        target = os.path.join(profile_home, relative)
+        if os.path.isfile(source):
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(source, target)
+        else:
+            try:
+                os.remove(target)
+            except FileNotFoundError:
+                pass
+    fragments = os.path.join(source_home, ".config", "bastille")
+    fragment_target = os.path.join(profile_home, ".config", "bastille", "fragments")
+    if os.path.isdir(fragment_target):
+        shutil.rmtree(fragment_target)
+    os.makedirs(fragment_target, exist_ok=True)
+    if os.path.isdir(fragments):
+        for path in sorted(os.listdir(fragments)):
+            if path.endswith(".sway") and os.path.isfile(os.path.join(fragments, path)):
+                shutil.copy2(os.path.join(fragments, path), os.path.join(fragment_target, path))
+
+
+def _rice_snapshot(rice_id, home=None):
+    home = home or os.path.expanduser("~")
+    profile_root = os.path.join(RICE_ROOT, rice_id)
+    profile_home = os.path.join(profile_root, "home")
+    _rice_store_home(home, profile_home)
+
+
+def _rice_create(name, source_id=None):
+    name = " ".join((name or "").split())
+    if not name or len(name) > 48:
+        raise ValueError("Enter a name between 1 and 48 characters.")
+    rice_id = _rice_id(name)
+    root = os.path.join(RICE_ROOT, rice_id)
+    os.makedirs(root)
+    try:
+        source = _rice_profile(source_id) if source_id else None
+        if source:
+            shutil.copytree(os.path.join(source["root"], "home"), os.path.join(root, "home"),
+                            dirs_exist_ok=True)
+        else:
+            _rice_store_home(os.path.expanduser("~"), os.path.join(root, "home"))
+        _rice_write_json(os.path.join(root, "manifest.json"),
+                         {"schema": 1, "name": name, "created": int(time.time()), "updated": int(time.time())})
+    except Exception:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+    return rice_id
+
+
+def _rice_save(rice_id):
+    profile = _rice_profile(rice_id)
+    if not profile:
+        raise ValueError("Select a valid rice first.")
+    _rice_snapshot(rice_id)
+    profile["updated"] = int(time.time())
+    profile.pop("id", None)
+    profile.pop("root", None)
+    _rice_write_json(os.path.join(RICE_ROOT, rice_id, "manifest.json"), profile)
+
+
+def _rice_validate(rice_id, override_config=None):
+    """Validate the stored Sway config together with this profile's own fragments."""
+    profile = _rice_profile(rice_id)
+    if not profile:
+        return False, "The selected rice is missing or damaged."
+    home = os.path.join(profile["root"], "home")
+    config = os.path.join(home, ".config", "sway", "config")
+    if override_config is not None:
+        text = override_config
+    elif os.path.isfile(config):
+        try:
+            with open(config) as f:
+                text = f.read()
+        except OSError as e:
+            return False, f"Could not read the Sway config: {e}"
+    else:
+        text = read("/etc/skel/.config/sway/config")
+    try:
+        with tempfile.TemporaryDirectory(prefix="bastille-rice-") as temp:
+            fragments = os.path.join(temp, "fragments")
+            os.makedirs(fragments, exist_ok=True)
+            profile_fragments = os.path.join(home, ".config", "bastille", "fragments")
+            if os.path.isdir(profile_fragments):
+                for path in os.listdir(profile_fragments):
+                    if path.endswith(".sway") and os.path.isfile(os.path.join(profile_fragments, path)):
+                        shutil.copy2(os.path.join(profile_fragments, path), os.path.join(fragments, path))
+            include = f"include {fragments}/*.sway"
+            pattern = r"(?m)^\s*include\s+[\"']?~/.config/bastille/\*\.sway[\"']?(?:\s+#.*)?\s*$"
+            if re.search(pattern, text):
+                text = re.sub(pattern, include, text)
+            elif os.listdir(fragments):
+                text += "\n" + include + "\n"
+            config_check = os.path.join(temp, "config")
+            with open(config_check, "w") as f:
+                f.write(text)
+            result = subprocess.run(["sway", "-C", "-c", config_check], capture_output=True,
+                                    text=True, timeout=12)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f"Could not validate the Sway config: {e}"
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        return False, (detail[-1][:240] if detail else "Sway rejected this config.")
+    return True, "Sway config is valid."
+
+
+def _rice_make_backup(label="before-apply"):
+    os.makedirs(RICE_BACKUPS, exist_ok=True)
+    backup_id = f"{time.time_ns()}-{os.getpid()}-{label}"
+    backup_root = os.path.join(RICE_BACKUPS, backup_id)
+    os.makedirs(backup_root)
+    try:
+        _rice_store_home(os.path.expanduser("~"), os.path.join(backup_root, "home"))
+        _rice_write_json(os.path.join(backup_root, "state.json"), {"active_id": _rice_active_id()})
+    except Exception:
+        shutil.rmtree(backup_root, ignore_errors=True)
+        raise
+    backups = sorted((os.path.join(RICE_BACKUPS, p) for p in os.listdir(RICE_BACKUPS)
+                      if os.path.isfile(os.path.join(RICE_BACKUPS, p, "state.json"))),
+                     key=os.path.getmtime, reverse=True)
+    for old in backups[5:]:
+        shutil.rmtree(old, ignore_errors=True)
+    return backup_root
+
+
+def _rice_install_home(profile_home):
+    home = os.path.expanduser("~")
+    for relative in RICE_HOME_FILES:
+        source = os.path.join(profile_home, relative)
+        if relative == ".config/sway/config" and not os.path.isfile(source):
+            source = "/etc/skel/.config/sway/config"
+        target = os.path.join(home, relative)
+        if os.path.isfile(source):
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(source, target)
+        else:
+            try:
+                os.remove(target)
+            except FileNotFoundError:
+                pass
+    config_dir = os.path.join(home, ".config", "bastille")
+    os.makedirs(config_dir, exist_ok=True)
+    for path in os.listdir(config_dir):
+        full = os.path.join(config_dir, path)
+        if path.endswith(".sway") and os.path.isfile(full):
+            os.remove(full)
+    fragments = os.path.join(profile_home, ".config", "bastille", "fragments")
+    if os.path.isdir(fragments):
+        for path in os.listdir(fragments):
+            if path.endswith(".sway") and os.path.isfile(os.path.join(fragments, path)):
+                shutil.copy2(os.path.join(fragments, path), os.path.join(config_dir, path))
+
+
+def _rice_reload():
+    result = subprocess.run(["swaymsg", "reload"], capture_output=True, text=True, timeout=6)
+    if result.returncode or "error" in (result.stdout + result.stderr).lower():
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        raise RuntimeError(detail[-1][:240] if detail else "Sway did not accept the reload command.")
+    appearance = _rice_json(os.path.join(os.path.expanduser("~"), ".config", "bastille", "appearance.json"), {})
+    scheme = appearance.get("colour_scheme", 0) if isinstance(appearance, dict) else 0
+    schemes = ["'prefer-dark'", "'prefer-light'", "'default'"]
+    if isinstance(scheme, int) and 0 <= scheme < len(schemes):
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", schemes[scheme]],
+                       capture_output=True, text=True, timeout=5)
+        Adw.StyleManager.get_default().set_color_scheme(
+            [Adw.ColorScheme.FORCE_DARK, Adw.ColorScheme.FORCE_LIGHT, Adw.ColorScheme.DEFAULT][scheme])
+    font = appearance.get("font") if isinstance(appearance, dict) else None
+    mono = appearance.get("mono_font") if isinstance(appearance, dict) else None
+    for key, value in (("font-name", font), ("monospace-font-name", mono)):
+        if isinstance(value, str) and value:
+            subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", key, f"'{value}'"],
+                           capture_output=True, text=True, timeout=5)
+    subprocess.Popen(["sh", "-c", "pkill -x bastille-shell >/dev/null 2>&1 || true; "
+                      "sleep 0.35; setsid bastille-shell >/dev/null 2>&1 < /dev/null &"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _rice_apply(rice_id, validated=False):
+    if not validated:
+        ok, detail = _rice_validate(rice_id)
+        if not ok:
+            raise ValueError(detail)
+    active_id = _rice_active_id()
+    if active_id and active_id != rice_id and _rice_profile(active_id):
+        ok, detail = _rice_validate(active_id)
+        if not ok:
+            raise ValueError(f"Fix the active Sway setup before switching profiles: {detail}")
+        _rice_save(active_id)
+    backup = _rice_make_backup()
+    try:
+        _rice_install_home(os.path.join(RICE_ROOT, rice_id, "home"))
+        _rice_reload()
+        _rice_write_json(RICE_ACTIVE, {"id": rice_id})
+    except Exception:
+        _rice_install_home(os.path.join(backup, "home"))
+        state = _rice_json(os.path.join(backup, "state.json"), {})
+        _rice_write_json(RICE_ACTIVE, {"id": state.get("active_id", "")})
+        try:
+            _rice_reload()
+        except Exception:
+            pass
+        raise
+    return backup
+
+
+def _rice_rollback():
+    candidates = sorted((os.path.join(RICE_BACKUPS, p) for p in os.listdir(RICE_BACKUPS)
+                         if os.path.isfile(os.path.join(RICE_BACKUPS, p, "state.json"))),
+                        key=os.path.getmtime, reverse=True) if os.path.isdir(RICE_BACKUPS) else []
+    if not candidates:
+        raise ValueError("There is no saved rice backup to restore yet.")
+    target = candidates[0]
+    current = _rice_make_backup("before-rollback")
+    try:
+        _rice_install_home(os.path.join(target, "home"))
+        state = _rice_json(os.path.join(target, "state.json"), {})
+        _rice_reload()
+        _rice_write_json(RICE_ACTIVE, {"id": state.get("active_id", "")})
+    except Exception:
+        _rice_install_home(os.path.join(current, "home"))
+        state = _rice_json(os.path.join(current, "state.json"), {})
+        _rice_write_json(RICE_ACTIVE, {"id": state.get("active_id", "")})
+        try:
+            _rice_reload()
+        except Exception:
+            pass
+        raise
+    return target
+
+
+def _rice_ensure_default():
+    profiles = _rice_profiles()
+    active = _rice_active_id()
+    if not profiles:
+        active = _rice_create("Current Sway setup")
+        _rice_write_json(RICE_ACTIVE, {"id": active})
+        return active
+    if not _rice_profile(active):
+        active = profiles[0]["id"]
+        _rice_write_json(RICE_ACTIVE, {"id": active})
+    return active
 
 
 # ── Updates: everything from inside Settings, no terminal ─────────────────────
@@ -275,11 +596,170 @@ ACCENTS = [("Bastille Blue", "#4f8fd4"), ("Red", "#e5534b"), ("Green", "#3fb950"
            ("Purple", "#a371f7"), ("Orange", "#f0883e"), ("Pink", "#e56fb2"), ("Graphite", "#8b949e")]
 
 
-class ConfigEditor(Gtk.Box):
-    """Edit a config file in place, validate (sway), save, apply, reset to the shipped default."""
+class RicesPanel(Gtk.Box):
+    """Manage named Sway configuration profiles without pretending to switch WMs."""
 
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.active_id = _rice_ensure_default()
+        self.selected_id = self.active_id
+        self.on_selected = None
+        self.on_applied = None
+        self.picker = Gtk.DropDown.new_from_strings(["Loading profiles…"])
+        self.picker.set_hexpand(True)
+        self.picker.connect("notify::selected", self._picked)
+        row = Gtk.Box(spacing=8)
+        row.append(self.picker)
+        row.append(button("New", self.new_profile, "pri"))
+        row.append(button("Duplicate", self.duplicate_profile))
+        self.append(row)
+
+        actions = Gtk.Box(spacing=8)
+        actions.append(button("Save active setup", self.save_active))
+        actions.append(button("Apply selected", self.apply_selected, "pri"))
+        actions.append(button("Roll back", self.rollback))
+        self.append(actions)
+        self.status = label("", "b2-desc", wrap=True)
+        self.append(self.status)
+        self.refresh()
+
+    def _profiles(self):
+        return _rice_profiles()
+
+    def _picked(self, dropdown, _prop):
+        profiles = self._profiles()
+        index = dropdown.get_selected()
+        if index < len(profiles):
+            self.selected_id = profiles[index]["id"]
+            self.refresh_status()
+            if self.on_selected:
+                self.on_selected()
+
+    def refresh(self, selected_id=None):
+        profiles = self._profiles()
+        self.active_id = _rice_active_id()
+        if not _rice_profile(self.active_id) and profiles:
+            self.active_id = profiles[0]["id"]
+            _rice_write_json(RICE_ACTIVE, {"id": self.active_id})
+        if selected_id:
+            self.selected_id = selected_id
+        if not _rice_profile(self.selected_id):
+            self.selected_id = self.active_id
+        names = [p["name"] + ("  ·  Active" if p["id"] == self.active_id else "") for p in profiles]
+        self.picker.set_model(Gtk.StringList.new(names or ["No profiles"]))
+        index = next((i for i, p in enumerate(profiles) if p["id"] == self.selected_id), 0)
+        self.picker.set_selected(index)
+        self.refresh_status()
+
+    def refresh_status(self, message=None):
+        selected = _rice_profile(self.selected_id)
+        active = _rice_profile(_rice_active_id())
+        if message:
+            self.status.set_text(message)
+        elif selected:
+            active_name = active["name"] if active else "Unknown"
+            self.status.set_text(f"Active: {active_name}. Selected: {selected['name']}. Appearance controls above edit the active setup; the config editor edits the selected setup. Profiles currently configure Sway only.")
+        else:
+            self.status.set_text("Create a profile to save a named Sway setup.")
+
+    def config_path(self, index):
+        selected = _rice_profile(self.selected_id)
+        if not selected:
+            return _rice_home_path(CONFIG_FILES[index][1].replace("~/", ""))
+        relative = CONFIG_FILES[index][1].replace("~/", "")
+        return os.path.join(selected["root"], "home", relative)
+
+    def save_active(self, silent=False):
+        try:
+            self.active_id = _rice_active_id()
+            _rice_save(self.active_id)
+            if not silent:
+                self.refresh_status("Saved the current Sway setup to its active rice.")
+        except Exception as e:
+            self.refresh_status(f"Could not save the active setup: {e}")
+
+    def _name_dialog(self, heading, body, default, on_accept):
+        dlg = Adw.MessageDialog.new(self.get_root())
+        dlg.set_heading(heading)
+        dlg.set_body(body)
+        entry = Gtk.Entry()
+        entry.set_text(default)
+        entry.set_placeholder_text("For example: Focused work")
+        entry.set_activates_default(True)
+        dlg.set_extra_child(entry)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("save", "Create")
+        dlg.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+
+        def response(dialog, response_id):
+            if response_id == "save":
+                try:
+                    on_accept(entry.get_text())
+                except Exception as e:
+                    self.refresh_status(f"Could not create profile: {e}")
+            dialog.close()
+
+        dlg.connect("response", response)
+        dlg.present()
+        entry.grab_focus()
+
+    def new_profile(self):
+        self.save_active(silent=True)
+        self._name_dialog("Create a rice", "Start with a copy of the active Sway setup.", "New setup",
+                          lambda name: self._create_from_active(name))
+
+    def _create_from_active(self, name):
+        self.active_id = _rice_active_id()
+        rice_id = _rice_create(name, self.active_id)
+        self.refresh(rice_id)
+        self.refresh_status("Profile created. Apply it when you are ready to switch the Sway setup.")
+        if self.on_selected:
+            self.on_selected()
+
+    def duplicate_profile(self):
+        selected = _rice_profile(self.selected_id)
+        if not selected:
+            self.refresh_status("Select a profile to duplicate.")
+            return
+        self._name_dialog("Duplicate rice", f"Copy {selected['name']} into a separate profile.",
+                          selected["name"] + " Copy", lambda name: self._duplicate_as(name, selected["id"]))
+
+    def _duplicate_as(self, name, source_id):
+        rice_id = _rice_create(name, source_id)
+        self.refresh(rice_id)
+        self.refresh_status("Profile duplicated. The active desktop has not changed.")
+        if self.on_selected:
+            self.on_selected()
+
+    def apply_selected(self):
+        try:
+            _rice_apply(self.selected_id)
+            self.active_id = self.selected_id
+            self.refresh(self.selected_id)
+            self.refresh_status("Applied. Sway reloaded; the previous setup is saved for rollback.")
+            if self.on_applied:
+                self.on_applied()
+        except Exception as e:
+            self.refresh_status(f"Could not apply profile: {e}")
+
+    def rollback(self):
+        try:
+            _rice_rollback()
+            self.active_id = _rice_active_id()
+            self.refresh(self.active_id)
+            self.refresh_status("Restored the previous setup. Roll back again to return to the setup you just left.")
+            if self.on_applied:
+                self.on_applied()
+        except Exception as e:
+            self.refresh_status(f"Could not roll back: {e}")
+
+
+class ConfigEditor(Gtk.Box):
+    """Edit a config file in place, validate (sway), save, apply, reset to the shipped default."""
+
+    def __init__(self, rices=None):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.rices = rices
         self.idx = 0
         top = Gtk.Box(spacing=8)
         self.picker = select([c[0] for c in CONFIG_FILES], 0, self._pick)
@@ -315,6 +795,8 @@ class ConfigEditor(Gtk.Box):
         return CONFIG_FILES[self.idx]
 
     def _path(self):
+        if self.rices:
+            return self.rices.config_path(self.idx)
         return os.path.expanduser(self.spec[1])
 
     def _pick(self, i):
@@ -329,8 +811,14 @@ class ConfigEditor(Gtk.Box):
                 text = f.read()
         except OSError:
             text = USER_CSS_HELP if self.spec[3] == "shell" else ""
+            if self.rices:
+                try:
+                    with open(os.path.expanduser(self.spec[1])) as f:
+                        text = f.read()
+                except OSError:
+                    pass
             if self.spec[2] and os.path.exists(self.spec[2]):
-                text = read(self.spec[2])
+                text = text or read(self.spec[2])
         self.tv.get_buffer().set_text(text)
         self.msg.set_text("")
 
@@ -342,7 +830,12 @@ class ConfigEditor(Gtk.Box):
         text = self._text()
         p = self._path()
         kind = self.spec[3]
-        if kind == "sway":
+        if self.rices and kind == "sway":
+            ok, detail = _rice_validate(self.rices.selected_id, override_config=text)
+            if not ok:
+                self.msg.set_text("Not saved — Sway rejects this config: " + detail)
+                return
+        elif kind == "sway":
             tmp = os.path.join(CONFIG_DIR, ".sway-check")
             os.makedirs(CONFIG_DIR, exist_ok=True)
             with open(tmp, "w") as f:
@@ -355,8 +848,20 @@ class ConfigEditor(Gtk.Box):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         if os.path.exists(p):
             shutil.copy2(p, p + ".bak")
+        os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "w") as f:
             f.write(text)
+        if self.rices:
+            try:
+                _rice_apply(self.rices.selected_id, validated=(kind == "sway"))
+                self.rices.active_id = self.rices.selected_id
+                self.rices.refresh(self.rices.selected_id)
+                self.msg.set_text("Saved and applied. Previous setup is available with Roll back.")
+                if self.rices.on_applied:
+                    self.rices.on_applied()
+            except Exception as e:
+                self.msg.set_text(f"Saved to this profile but not applied: {e}")
+            return
         if kind == "sway":
             swaymsg("reload")
             self.msg.set_text("Saved and reloaded. The previous version is kept as config.bak.")
@@ -378,8 +883,11 @@ class ConfigEditor(Gtk.Box):
 class AppearancePage(Page):
     def __init__(self):
         super().__init__("Appearance", "Colours, windows, wallpaper and your own config files")
+        self.rices = RicesPanel()
+        self._syncing = False
         self.p = prefs_load("appearance", {"accent": "#4f8fd4", "gaps_inner": 8, "gaps_outer": 6, "border": 1,
-                                            "wallpaper": "", "font": "Inter 10"})
+                                            "wallpaper": "", "font": "Inter 10", "mono_font": "Monospace 11",
+                                            "colour_scheme": 0})
 
         # Theme
         def scheme(i):
@@ -387,27 +895,46 @@ class AppearancePage(Page):
             Adw.StyleManager.get_default().set_color_scheme(
                 [Adw.ColorScheme.FORCE_DARK, Adw.ColorScheme.FORCE_LIGHT, Adw.ColorScheme.DEFAULT][i])
             gset("org.gnome.desktop.interface", "color-scheme", ["'prefer-dark'", "'prefer-light'", "'default'"][i])
+            self.p["colour_scheme"] = i
+            prefs_save("appearance", self.p)
+            self.rices.save_active(silent=True)
 
         r1 = Row("moon", "pu", "Colour scheme", "Dark is the Bastille look; Light and System apply to apps that support them")
-        r1.append(select(["Dark", "Light", "System"], 0, scheme))
+        self.scheme_pick = select(["Dark", "Light", "System"], self.p.get("colour_scheme", 0),
+                                  lambda i: scheme(i) if not self._syncing else None)
+        r1.append(self.scheme_pick)
         r2 = Row("sparkle", "bl", "Accent colour", "Window borders and highlights")
         cur = next((i for i, a in enumerate(ACCENTS) if a[1] == self.p["accent"]), 0)
-        r2.append(select([a[0] for a in ACCENTS], cur, self._accent))
+        self.accent_pick = select([a[0] for a in ACCENTS], cur,
+                                  lambda i: self._accent(i) if not self._syncing else None)
+        r2.append(self.accent_pick)
         fonts = ["Inter 10", "Inter 11", "IBM Plex Sans 10", "IBM Plex Sans 11", "Noto Sans 10", "DejaVu Sans 10", "Cantarell 11"]
         r3 = Row("edit", "", "Interface font", "Used by window titles and GTK apps")
-        r3.append(select(fonts, fonts.index(self.p["font"]) if self.p["font"] in fonts else 0, self._font(fonts)))
+        self.font_pick = select(fonts, fonts.index(self.p["font"]) if self.p["font"] in fonts else 0,
+                                lambda i: self._font(fonts)(i) if not self._syncing else None)
+        r3.append(self.font_pick)
         mono = ["Monospace 11", "DejaVu Sans Mono 11", "IBM Plex Mono 11", "Noto Sans Mono 11"]
         r4 = Row("term", "", "Monospace font", "Terminal and code editors")
-        r4.append(select(mono, 0, lambda i: gset("org.gnome.desktop.interface", "monospace-font-name", f"'{mono[i]}'")))
+        self.mono_pick = select(mono, mono.index(self.p["mono_font"]) if self.p["mono_font"] in mono else 0,
+                                lambda i: self._mono(mono[i]) if not self._syncing else None)
+        r4.append(self.mono_pick)
         self.section("Theme", r1, r2, r3, r4)
 
         # Windows
-        g1 = Row("layers", "", "Gap between windows", "Pixels", slider(self.p["gaps_inner"], 0, 32, lambda v: self._win("gaps_inner", v)))
-        g2 = Row("layers", "", "Gap to screen edge", "Pixels", slider(self.p["gaps_outer"], 0, 32, lambda v: self._win("gaps_outer", v)))
-        g3 = Row("display", "", "Border thickness", "Pixels", slider(self.p["border"], 0, 6, lambda v: self._win("border", v)))
+        self.gaps_inner_slider = slider(self.p["gaps_inner"], 0, 32,
+                                        lambda v: self._win("gaps_inner", v) if not self._syncing else None)
+        self.gaps_outer_slider = slider(self.p["gaps_outer"], 0, 32,
+                                        lambda v: self._win("gaps_outer", v) if not self._syncing else None)
+        self.border_slider = slider(self.p["border"], 0, 6,
+                                    lambda v: self._win("border", v) if not self._syncing else None)
+        g1 = Row("layers", "", "Gap between windows", "Pixels", self.gaps_inner_slider)
+        g2 = Row("layers", "", "Gap to screen edge", "Pixels", self.gaps_outer_slider)
+        g3 = Row("display", "", "Border thickness", "Pixels", self.border_slider)
+        self.smart_toggle = toggle(self.p.get("smart", True),
+                                   lambda on: self._win("smart", on) if not self._syncing else None)
+        smart = Row("grid", "", "Hide borders when a window is alone", "Smart borders and gaps", self.smart_toggle)
         self.section("Windows", g1, g2, g3,
-                     switch_row("grid", "", "Hide borders when a window is alone", "Smart borders and gaps",
-                                self.p.get("smart", True), lambda on: self._win("smart", on)))
+                     smart)
 
         # Wallpaper
         walls = sorted(set(sum([[os.path.join(d, f) for f in os.listdir(d)
@@ -417,10 +944,12 @@ class AppearancePage(Page):
         self.walls = walls
         r5 = Row("display", "bl", "Wallpaper", self.p["wallpaper"] or "Bastille default")
         self.wall_row = r5
+        self.wall_pick = None
         if walls:
             names = [os.path.basename(w) for w in walls]
-            r5.append(select(names, walls.index(self.p["wallpaper"]) if self.p["wallpaper"] in walls else 0,
-                             lambda i: self._wall(walls[i])))
+            self.wall_pick = select(names, walls.index(self.p["wallpaper"]) if self.p["wallpaper"] in walls else 0,
+                                    lambda i: self._wall(walls[i]) if not self._syncing else None)
+            r5.append(self.wall_pick)
         r5.append(button("Choose file…", self._choose_wall))
         self.section("Wallpaper", r5)
 
@@ -429,12 +958,23 @@ class AppearancePage(Page):
         restart.append(button("Restart", lambda: bg(lambda: sh("pkill -x bastille-shell; sleep 0.5; setsid bastille-shell >/dev/null 2>&1 &"))))
         self.section("Shell", restart)
 
-        # Config editor
+        # Rices
+        rices_title = label("RICES", "b2-section-title")
+        self.add(rices_title)
+        self.add(label("Save multiple named Sway setups and switch between them safely. Applying a rice reloads Sway and the Bastille shell; switching to another window manager is not supported in this session.",
+                       "b2-desc", wrap=True))
+        self.add(self.rices)
+
+        # The editor writes into the selected profile and applies only after
+        # validating Sway's configuration, leaving a rollback point first.
         ed_title = label("CONFIG FILES", "b2-section-title")
         self.add(ed_title)
-        self.add(label("Edit your window manager, terminal and shell by hand. Saving checks the sway config first, "
-                       "keeps a .bak copy and reloads it live.", "b2-desc", wrap=True))
-        self.add(ConfigEditor())
+        self.add(label("Edit the selected profile's Sway, terminal and shell files. Saving validates Sway, applies the profile, and keeps a rollback copy.",
+                       "b2-desc", wrap=True))
+        self.config_editor = ConfigEditor(self.rices)
+        self.rices.on_selected = self.config_editor.load
+        self.rices.on_applied = self._sync_from_active_rice
+        self.add(self.config_editor)
 
     # apply helpers -----------------------------------------------------------
     def _save_fragment(self):
@@ -451,6 +991,35 @@ class AppearancePage(Page):
         write_sway_input("appearance", lines)
         prefs_save("appearance", p)
         swaymsg("reload")
+        self.rices.save_active(silent=True)
+
+    def _mono(self, font):
+        self.p["mono_font"] = font
+        prefs_save("appearance", self.p)
+        gset("org.gnome.desktop.interface", "monospace-font-name", f"'{font}'")
+        self.rices.save_active(silent=True)
+
+    def _sync_from_active_rice(self):
+        self.p = prefs_load("appearance", {"accent": "#4f8fd4", "gaps_inner": 8, "gaps_outer": 6,
+                                            "border": 1, "wallpaper": "", "font": "Inter 10",
+                                            "mono_font": "Monospace 11", "colour_scheme": 0})
+        self._syncing = True
+        try:
+            self.scheme_pick.set_selected(max(0, min(int(self.p.get("colour_scheme", 0)), 2)))
+            self.accent_pick.set_selected(next((i for i, a in enumerate(ACCENTS) if a[1] == self.p["accent"]), 0))
+            fonts = ["Inter 10", "Inter 11", "IBM Plex Sans 10", "IBM Plex Sans 11", "Noto Sans 10", "DejaVu Sans 10", "Cantarell 11"]
+            mono = ["Monospace 11", "DejaVu Sans Mono 11", "IBM Plex Mono 11", "Noto Sans Mono 11"]
+            self.font_pick.set_selected(fonts.index(self.p["font"]) if self.p["font"] in fonts else 0)
+            self.mono_pick.set_selected(mono.index(self.p["mono_font"]) if self.p["mono_font"] in mono else 0)
+            self.gaps_inner_slider.set_value(int(self.p["gaps_inner"]))
+            self.gaps_outer_slider.set_value(int(self.p["gaps_outer"]))
+            self.border_slider.set_value(int(self.p["border"]))
+            self.smart_toggle.set_active(bool(self.p.get("smart", True)))
+            self.wall_row.set_desc(self.p["wallpaper"] or "Bastille default")
+            if self.wall_pick and self.p["wallpaper"] in self.walls:
+                self.wall_pick.set_selected(self.walls.index(self.p["wallpaper"]))
+        finally:
+            self._syncing = False
 
     def _accent(self, i):
         self.p["accent"] = ACCENTS[i][1]
@@ -464,6 +1033,8 @@ class AppearancePage(Page):
         return cb
 
     def _win(self, key, val):
+        if self._syncing:
+            return
         self.p[key] = val
         self._debounce()
 
@@ -473,6 +1044,8 @@ class AppearancePage(Page):
         self._t = GLib.timeout_add(350, lambda: (self._save_fragment(), setattr(self, "_t", None), False)[2])
 
     def _wall(self, path):
+        if self._syncing:
+            return
         self.p["wallpaper"] = path
         self.wall_row.set_desc(path)
         self._save_fragment()

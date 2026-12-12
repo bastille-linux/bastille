@@ -80,13 +80,14 @@ jobs:
       - name: Extract squashfs and compute checksums
         run: |
           ls -lh build/live-image-arm64.hybrid.iso
+          mv build/live-image-arm64.hybrid.iso bastille-live-arm64.iso
 
           mkdir -p /mnt/bastille-iso
-          mount -o loop,ro build/live-image-arm64.hybrid.iso /mnt/bastille-iso
+          mount -o loop,ro bastille-live-arm64.iso /mnt/bastille-iso
           cp /mnt/bastille-iso/live/filesystem.squashfs bastille-live-arm64.squashfs
           umount /mnt/bastille-iso
 
-          sha256sum build/live-image-arm64.hybrid.iso > bastille-arm64.iso.sha256
+          sha256sum bastille-live-arm64.iso > bastille-arm64.iso.sha256
           sha256sum bastille-live-arm64.squashfs       > bastille-arm64.squashfs.sha256
 
           # Combined SHA256SUMS (bastille-update reads this)
@@ -98,7 +99,7 @@ jobs:
         with:
           name: bastille-arm64
           path: |
-            build/live-image-arm64.hybrid.iso
+            bastille-live-arm64.iso
             bastille-live-arm64.squashfs
             SHA256SUMS-arm64
           retention-days: 7
@@ -124,8 +125,9 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
+          body_path: .github/release-notes-v1.2.0.md
           draft: false
           files: |
-            build/live-image-arm64.hybrid.iso
+            bastille-live-arm64.iso
             bastille-live-arm64.squashfs
             SHA256SUMS-arm64

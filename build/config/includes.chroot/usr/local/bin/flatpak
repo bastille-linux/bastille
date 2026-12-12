@@ -1,67 +1,8 @@
 #!/bin/bash
 # Bastille — Flatpak install gatekeeper.
-# Allows only curated privacy-focused apps from Flathub.
-# All other flatpak subcommands (run, list, update, remove) pass through unchanged.
-
-ALLOWED=(
-    "org.signal.Signal"
-    "com.signal.Signal"
-    "com.bitwarden.desktop"
-    "fr.romainvigier.MetadataCleaner"
-    "org.keepassxc.KeePassXC"
-    "org.libreoffice.LibreOffice"
-    "org.videolan.VLC"
-    "org.gimp.GIMP"
-    "org.inkscape.Inkscape"
-    "org.audacityteam.Audacity"
-    "org.mozilla.Thunderbird"
-    "org.onionshare.OnionShare"
-    "org.electrum.electrum"
-    "com.github.micahflee.torbrowser-launcher"
-    "io.gitlab.librewolf-community"
-    "app.zen_browser.zen"
-    "org.gnome.Evince"
-    "org.gnome.gedit"
-    "org.gnome.Calculator"
-    "org.gnome.clocks"
-    "io.github.mimbrero.WhatsAppDesktop"
-    "org.telegram.desktop"
-    "md.obsidian.Obsidian"
-    "net.mkiol.SpeechNote"
-    "org.cryptomator.Cryptomator"
-    "org.mozilla.firefox"
-    "com.brave.Browser"
-    "org.chromium.Chromium"
-    "net.mullvad.MullvadBrowser"
-    "com.discordapp.Discord"
-    "im.riot.Riot"
-    "network.loki.Session"
-    "com.tutanota.Tutanota"
-    "com.protonvpn.www"
-    "net.mullvad.MullvadVPN"
-    "com.github.tchx84.Flatseal"
-    "com.nextcloud.desktopclient.nextcloud"
-    "net.cozic.joplin_desktop"
-    "org.zotero.Zotero"
-    "com.github.johnfactotum.Foliate"
-    "org.kde.kate"
-    "com.vscodium.codium"
-    "com.visualstudio.code"
-    "org.gnome.Builder"
-    "com.spotify.Client"
-    "io.mpv.Mpv"
-    "com.transmissionbt.Transmission"
-    "org.qbittorrent.qBittorrent"
-    "io.missioncenter.MissionCenter"
-    "org.kde.krita"
-    "org.blender.Blender"
-    "org.kde.kdenlive"
-    "org.shotcut.Shotcut"
-    "com.obsproject.Studio"
-    "com.valvesoftware.Steam"
-    "com.usebottles.bottles"
-    "org.prismlauncher.PrismLauncher"
-)
+# User installs are allowed only from the signed Flathub remote, and only for
+# app refs (never runtimes, bundles, arbitrary URLs, or system installations).
+# Search, run, list, update and remove continue to pass through unchanged.
 
 # "flatpak --user install ..." must be gated too, so look for the verb anywhere before a "--".
 is_install=false
@@ -71,23 +12,69 @@ for arg in "$@"; do
 done
 
 if $is_install; then
+    user_scope=false
+    app_only=false
+    source=""
+    app_id=""
     for arg in "$@"; do
-        # Skip flags and the verb itself
-        [[ "$arg" == -* || "$arg" == "install" ]] && continue
-        # Check if it looks like an app ID (contains two dots)
-        [[ "$arg" != *.*.* ]] && continue
-        allowed=false
-        for app in "${ALLOWED[@]}"; do
-            [[ "$arg" == "$app" ]] && allowed=true && break
-        done
-        if ! $allowed; then
-            echo "bastille: '$arg' is not in the approved app list." >&2
-            echo "" >&2
-            echo "Approved apps:" >&2
-            printf '  %s\n' "${ALLOWED[@]}" >&2
-            exit 1
-        fi
+        case "$arg" in
+            install) ;;
+            --user|-u) user_scope=true ;;
+            --app) app_only=true ;;
+            -y|--assumeyes|--noninteractive) ;;
+            flathub)
+                if [[ -n "$source" || -n "$app_id" ]]; then
+                    echo "bastille: the Flathub source must appear once before the application ID." >&2
+                    exit 1
+                fi
+                source="flathub"
+                ;;
+            --system|--installation|--installation=*|--from|--bundle|--image|--no-gpg-verify|--no-deps)
+                echo "bastille: only verified per-user Flathub app installs are supported." >&2
+                exit 1
+                ;;
+            --*|-*)
+                echo "bastille: unsupported Flatpak install option '$arg'." >&2
+                exit 1
+                ;;
+            *)
+                if [[ "$source" != "flathub" ]]; then
+                    echo "bastille: the Flathub source must appear before the application ID." >&2
+                    exit 1
+                fi
+                if [[ -n "$app_id" ]]; then
+                    echo "bastille: install accepts one application ID at a time." >&2
+                    exit 1
+                fi
+                app_id="$arg"
+                ;;
+        esac
     done
+
+    if ! $user_scope || ! $app_only || [[ "$source" != "flathub" ]] || [[ -z "$app_id" ]]; then
+        echo "bastille: install syntax is: flatpak install --user --app flathub APP_ID" >&2
+        exit 1
+    fi
+    if [[ ! "$app_id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9][A-Za-z0-9_-]*){2,}$ ]]; then
+        echo "bastille: '$app_id' is not a valid Flatpak application ID." >&2
+        exit 1
+    fi
+    remotes="$(/usr/bin/flatpak remotes --user --columns=name,url,options 2>/dev/null)" || {
+        echo "bastille: could not verify the Flathub remote." >&2
+        exit 1
+    }
+    flathub="$(printf '%s\n' "$remotes" | awk -F '\t' '$1 == "flathub" {
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3)
+        print $2 "\t" $3
+        exit
+    }')"
+    flathub_url="${flathub%%$'\t'*}"
+    flathub_options="${flathub#*$'\t'}"
+    if [[ "$flathub_url" != "https://dl.flathub.org/repo/" || "$flathub_options" == *no-gpg-verify* ]]; then
+        echo "bastille: the per-user Flathub remote must use the official URL with GPG verification enabled." >&2
+        exit 1
+    fi
 fi
 
 exec /usr/bin/flatpak "$@"

@@ -79,6 +79,7 @@ PATHS = {
 TILES = {
     "files": ("#4aa8ff", "#1456d6"), "browser": ("#2fe0a0", "#06805f"), "terminal": ("#5a5e66", "#14161a"),
     "settings": ("#b4b8c2", "#4c5059"), "mail": ("#58b4ff", "#2368e0"), "messages": ("#52dd78", "#14a53c"),
+    "communications": ("#57b8ff", "#245ed5"),
     "notes": ("#ffd84a", "#e8a900"), "calendar": ("#fafafa", "#d6d6d8"), "music": ("#ff6a82", "#d01f45"),
     "weather": ("#62ccfa", "#2a7be4"), "maps": ("#74dc74", "#2a9a4a"), "documents": ("#58a6ff", "#1c5fd6"),
     "sheets": ("#46dc86", "#128a47"), "presentations": ("#ffa94d", "#e0670f"), "install": ("#8a70ff", "#4a35d6"),
@@ -87,6 +88,7 @@ TILES = {
 }
 TILE_GLYPH = {"files": "folder", "browser": "globe", "terminal": "term", "settings": "gear", "mail": "mail",
               "messages": "msg", "notes": "notes", "calendar": "cal", "music": "music", "weather": "cloud",
+              "communications": "chat",
               "maps": "map", "documents": "doc", "sheets": "table", "presentations": "slides",
               "install": "download", "launcher": "apps", "generic": "apps", "store": "store",
               "update": "download", "setup": "gear"}

@@ -66,6 +66,37 @@ def analog_clock(size=110):
     return area
 
 
+def battery_meter(percent, color):
+    """Draw a compact charge meter that follows the shell's battery card styling."""
+    area = Gtk.DrawingArea()
+    area.set_content_width(180)
+    area.set_content_height(8)
+    value = max(0, min(100, int(percent))) / 100
+
+    def draw(_area, cr, width, height):
+        radius = height / 2
+        cr.set_source_rgba(1, 1, 1, 0.16)
+        cr.arc(radius, radius, radius, math.pi / 2, 3 * math.pi / 2)
+        cr.arc(width - radius, radius, radius, -math.pi / 2, math.pi / 2)
+        cr.close_path()
+        cr.fill()
+        if value <= 0:
+            return
+        filled = max(height, width * value)
+        cr.set_source_rgba(*color)
+        cr.arc(radius, radius, radius, math.pi / 2, 3 * math.pi / 2)
+        if filled > height:
+            cr.line_to(filled - radius, 0)
+            cr.arc(filled - radius, radius, radius, -math.pi / 2, math.pi / 2)
+        else:
+            cr.line_to(radius, 0)
+        cr.close_path()
+        cr.fill()
+
+    area.set_draw_func(draw)
+    return area
+
+
 def make_widget(kind, preview=False):
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     box.add_css_class("widget")
@@ -76,7 +107,25 @@ def make_widget(kind, preview=False):
         box.set_halign(Gtk.Align.CENTER)
     if kind == "clock":
         box.set_halign(Gtk.Align.CENTER)
-        box.append(analog_clock(100 if preview else 118))
+        box.append(analog_clock(88 if preview else 98))
+        clock_label = lab("", "title", xalign=0.5)
+        date_label = lab("", "dim", "small", xalign=0.5)
+
+        def update_clock():
+            prefs = system.state_load("clock.json", {})
+            date_fmt = (("%a " if prefs.get("weekday", True) else "")
+                        + ("%-d %b" if prefs.get("day_first", True) else "%b %-d"))
+            time_fmt = ("%H:%M" if prefs.get("h24", True) else "%-I:%M")
+            time_fmt += ":%S" if prefs.get("seconds") else ""
+            time_fmt += "" if prefs.get("h24", True) else " %p"
+            clock_label.set_text(time.strftime(time_fmt))
+            date_label.set_text(time.strftime(date_fmt))
+            return clock_label.get_mapped()
+
+        update_clock()
+        GLib.timeout_add_seconds(30, update_clock)
+        box.append(clock_label)
+        box.append(date_label)
     elif kind == "calendar":
         now = time.localtime()
         box.append(lab(time.strftime("%A").upper(), "dim", "small"))
@@ -92,9 +141,21 @@ def make_widget(kind, preview=False):
         box.append(lab(time.strftime("%B %Y"), "dim"))
     elif kind == "battery":
         b = system.battery()
-        box.append(icons.icon("battery", "#f4f6f5", 28))
-        box.append(lab(f"{b[0]}%", "big") if b else lab("AC power", "title"))
-        box.append(lab("Charging" if b and b[1] else ("Battery" if b else "No battery"), "dim"))
+        if b:
+            pct, charging = max(0, min(100, int(b[0]))), b[1]
+            low = pct <= 20 and not charging
+            color = (1.0, 0.32, 0.28, 0.95) if low else ((0.36, 0.84, 0.57, 0.95) if charging
+                                                              else (0.44, 0.68, 0.96, 0.95))
+            box.append(icons.icon("bolt" if charging else "battery",
+                                  "#5dd68a" if charging else ("#ff6a61" if low else "#f4f6f5"), 24))
+            box.append(lab(f"{pct}%", "big"))
+            box.append(battery_meter(pct, color))
+            status = "Charging" if charging else ("Low battery" if low else "On battery")
+            box.append(lab(status, "dim"))
+        else:
+            box.append(icons.icon("bolt", "#5dd68a", 24))
+            box.append(lab("AC power", "title"))
+            box.append(lab("No battery detected", "dim"))
     elif kind == "system":
         try:
             mem = {k: int(v.split()[0]) for k, v in (l.split(":", 1) for l in open("/proc/meminfo"))}
@@ -116,9 +177,18 @@ def make_widget(kind, preview=False):
         box.append(lab(f"{free:.1f} GB free", "dim"))
     elif kind == "network":
         net = system.network()
-        box.append(icons.icon("wifi" if net[0] != "eth" else "eth", "#f4f6f5", 28))
-        box.append(lab(net[1] if net[0] != "none" else "Offline", "title", ellipsize=3))
-        box.append(lab("VPN on" if system.vpn_active() else "VPN off", "dim"))
+        connected = net[0] != "none"
+        kind_name = {"wifi": "Wi-Fi", "eth": "Ethernet"}.get(net[0], "Network")
+        box.append(icons.icon("wifi" if net[0] == "wifi" else ("eth" if net[0] == "eth" else "vpn"),
+                              "#6fb0ff" if connected else "#9aa09d", 24))
+        box.append(lab(kind_name if connected else "Offline", "title"))
+        box.append(lab(net[1] if connected else "No active connection", "dim", ellipsize=3, max_width_chars=24))
+        vpn = system.vpn_active()
+        box.append(lab("VPN connected" if vpn else "VPN disconnected", "dim", "small"))
+        if not preview:
+            manage = pill("Open network controls", on_click=lambda: system.spawn(["bastille-shell", "--wifi"]))
+            manage.set_halign(Gtk.Align.CENTER)
+            box.append(manage)
     elif kind == "note":
         tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
         tv.set_size_request(-1, 90)
@@ -644,7 +714,7 @@ class ControlCenter:
             self.scan_wifi()
         else:
             self.message(self.wifi_list, "Wi‑Fi is turned off.")
-        link = pill("Wi‑Fi Settings…", on_click=lambda: (self.hide(), system.spawn(["foot", "nmtui"])))
+        link = pill("More network settings…", on_click=lambda: (self.hide(), system.spawn(["bastille-settings"])))
         link.set_halign(Gtk.Align.CENTER)
         box.append(link)
 

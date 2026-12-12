@@ -236,7 +236,7 @@ def clear(box):
         c = box.get_first_child()
 
 
-def app_badge(app_id, size):
+def app_badge(app_id, size, metadata=None):
     nat = None
     try:    # the app's own artwork on Bastille's squircle plate (like macOS), when we have it
         nat = icons.native(app_id, size)
@@ -244,10 +244,15 @@ def app_badge(app_id, size):
         pass
     if nat is not None:
         return nat
-    c = BY_ID.get(app_id)
+    c = metadata or BY_ID.get(app_id)
     if c:
         return icons.badge(c[5], c[6][0], c[6][1], size)
     return icons.badge("apps", "#8d9096", "#4a4d52", size)
+
+
+def valid_app_id(app_id):
+    """Accept only a full Flatpak application ID (not a branch/ref or URL)."""
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*){2,}", app_id or ""))
 
 
 class GetButton(Gtk.Button):
@@ -302,6 +307,9 @@ class Store(Adw.ApplicationWindow):
         self.busy = {}               # app id -> 'install' | 'remove' | 'update'
         self.buttons = {}            # app id -> [GetButton]
         self.status = {}             # app id -> last progress line
+        self.remote_apps = {}        # Flathub ID -> (id, name, summary, description, category, glyph, colors)
+        self.flathub_catalog = None  # one per-session remote-ls snapshot; search filters locally
+        self.search_generation = 0
         self.nav_rows = {}
         self.history = []
         self.have_flatpak = os.path.exists(FLATPAK) or shutil.which("flatpak") is not None
@@ -317,7 +325,8 @@ class Store(Adw.ApplicationWindow):
         top.append(appstyle.traffic_lights())
         handle.set_child(top)
         side.append(handle)
-        self.search = Gtk.SearchEntry(placeholder_text="Search apps", margin_start=12, margin_end=12, margin_bottom=6)
+        self.search = Gtk.SearchEntry(placeholder_text="Search Bastille and Flathub",
+                                      margin_start=12, margin_end=12, margin_bottom=6)
         self.search.connect("search-changed", self.on_search)
         side.append(self.search)
 
@@ -441,10 +450,12 @@ class Store(Adw.ApplicationWindow):
         return col
 
     def card(self, app_id):
-        c = BY_ID[app_id]
+        c = self.app_meta(app_id)
+        if c is None:
+            return Gtk.Box()
         card = Gtk.Box(spacing=12)
         card.add_css_class("appcard")
-        card.append(app_badge(app_id, 58))
+        card.append(app_badge(app_id, 58, c))
         v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True, spacing=2)
         v.append(lab(c[1], "heading", ellipsize=3, max_width_chars=18))
         v.append(lab(c[2], "dim", "caption", ellipsize=3, max_width_chars=24))
@@ -455,6 +466,14 @@ class Store(Adw.ApplicationWindow):
         g.connect("released", lambda *_: self.open_detail(app_id))
         card.add_controller(g)
         return card
+
+    def app_meta(self, app_id):
+        return BY_ID.get(app_id) or self.remote_apps.get(app_id)
+
+    def remote_card(self, item):
+        app_id = item[0]
+        self.remote_apps[app_id] = item
+        return self.card(app_id)
 
     def grid(self, ids):
         fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=12, row_spacing=12,
@@ -509,12 +528,107 @@ class Store(Adw.ApplicationWindow):
         col = self.column()
         ids = [x[0] for x in CATALOG if q in x[1].lower() or q in x[2].lower() or q in x[3].lower() or q in x[0].lower()]
         if ids:
+            col.append(lab("Bastille picks", "title-3"))
             col.append(self.grid(ids))
+        col.append(lab("More from Flathub", "title-3"))
+        self.flathub_results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        col.append(self.flathub_results)
+        self.search_generation += 1
+        generation = self.search_generation
+        if len(q.strip()) < 2:
+            self.flathub_results.append(lab("Type at least two characters to search Flathub.", "dim"))
+        elif not self.have_flatpak:
+            self.flathub_results.append(lab("Flatpak isn’t installed on this system.", "dim"))
         else:
-            sp = Adw.StatusPage(icon_name="system-search-symbolic", title="No results",
-                                description="The Bastille store only lists curated apps. Try a different search.")
-            col.append(sp)
+            self.flathub_results.append(lab("Searching Flathub…", "dim"))
+            GLib.timeout_add(350, self.search_flathub, q, generation, self.flathub_results)
         return self.scroller(col)
+
+    def search_flathub(self, query, generation, target):
+        """Load Flathub's app-only listing once, then search it off the UI thread."""
+        if generation != self.search_generation or target.get_root() is None:
+            return False
+
+        def work():
+            catalog = self.flathub_catalog
+            rc = 0
+            err = ""
+            malformed = False
+            if catalog is None:
+                rc, _out, err = flatpak("remote-add", "--user", "--if-not-exists", "flathub", FLATHUB,
+                                        timeout=45)
+                if rc == 0:
+                    rc, remotes, err = flatpak("remotes", "--user", "--columns=name,url,options", timeout=20)
+                    source_ok = rc == 0 and any(
+                        len(fields := line.split("\t", 2)) >= 2 and fields[0].strip() == "flathub" and
+                        fields[1].strip() == "https://dl.flathub.org/repo/" and
+                        (len(fields) < 3 or "no-gpg-verify" not in fields[2].lower())
+                        for line in remotes.splitlines())
+                    if not source_ok:
+                        rc = 1
+                        err = "The per-user Flathub remote must use the official URL with GPG verification enabled."
+                if rc == 0:
+                    rc, out, err = flatpak("remote-ls", "--user", "--app",
+                                           "--columns=application,name,description", "flathub", timeout=60)
+                else:
+                    out = ""
+                catalog = []
+                if rc == 0:
+                    lines = [line for line in out.splitlines() if line.strip()]
+                    if not lines:
+                        rc = 1
+                        err = "Flathub returned an empty application listing. Refresh the Flatpak app data and retry."
+                    seen_app_ids = set()
+                    for line in lines:
+                        parts = [p.strip() for p in line.split("\t")]
+                        if len(parts) < 3:
+                            malformed = True
+                            continue
+                        app_id, name, description = parts[:3]
+                        if not valid_app_id(app_id) or app_id in seen_app_ids:
+                            continue
+                        seen_app_ids.add(app_id)
+                        summary = description or "Flathub application"
+                        colors = ("#6388bf", "#344f79")
+                        catalog.append((app_id, name or app_id, summary, description or summary,
+                                        "Flathub", "apps", colors))
+                    if lines and not catalog:
+                        malformed = True
+                    if not malformed:
+                        if rc == 0:
+                            self.flathub_catalog = catalog
+
+            apps = []
+            if self.flathub_catalog is not None and rc == 0:
+                needle = query.casefold()
+                apps = [item for item in self.flathub_catalog
+                        if item[0] not in BY_ID and
+                        needle in " ".join((item[0], item[1], item[2], item[3])).casefold()]
+            GLib.idle_add(self.show_flathub_results, query, generation, target, apps,
+                          self.flathub_catalog is not None, err, malformed)
+
+        threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def show_flathub_results(self, query, generation, target, apps, ok, error, malformed=False):
+        if generation != self.search_generation or target.get_root() is None:
+            return False
+        clear(target)
+        if malformed:
+            target.append(lab("Flatpak returned an unexpected search format. Check its search columns and version.",
+                              "dim", wrap=True))
+            return False
+        if not ok:
+            detail = tidy(error or "Unknown Flatpak error")[:180]
+            target.append(lab(f"Couldn’t search Flathub: {detail}", "dim", wrap=True))
+            return False
+        if not apps:
+            target.append(lab("No matching apps found on Flathub.", "dim"))
+            return False
+        for item in apps[:60]:
+            self.remote_apps[item[0]] = item
+        target.append(self.grid([item[0] for item in apps[:60]]))
+        return False
 
     def page_installed(self):
         col = self.column()
@@ -527,7 +641,7 @@ class Store(Adw.ApplicationWindow):
             row = Adw.ActionRow()
             row.set_title(GLib.markup_escape_text(name))
             row.set_subtitle(GLib.markup_escape_text(version or app_id))
-            row.add_prefix(app_badge(app_id, 36))
+            row.add_prefix(app_badge(app_id, 36, self.app_meta(app_id)))
             rm = Gtk.Button(label="Remove")
             rm.add_css_class("pill")
             rm.set_valign(Gtk.Align.CENTER)
@@ -674,11 +788,11 @@ class Store(Adw.ApplicationWindow):
         self.updates_box.append(btn)
 
     def page_detail(self, app_id):
-        c = BY_ID.get(app_id)
+        c = self.app_meta(app_id)
         name = c[1] if c else self.installed.get(app_id, (app_id,))[0]
         col = self.column()
         head = Gtk.Box(spacing=20)
-        head.append(app_badge(app_id, 104))
+        head.append(app_badge(app_id, 104, c))
         v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER, hexpand=True)
         v.append(lab(name, "title-1"))
         v.append(lab(c[2] if c else "Flatpak application", "dim"))
@@ -707,7 +821,8 @@ class Store(Adw.ApplicationWindow):
         info = Adw.PreferencesGroup()
         info.set_title("Information")
         for k, val in (("Category", c[4] if c else "—"), ("Application ID", app_id),
-                       ("Source", "Flathub, curated by Bastille"), ("Installed for", "this user only")):
+                       ("Source", "Flathub, curated by Bastille" if app_id in BY_ID else "Flathub"),
+                       ("Installed for", "this user only")):
             r = Adw.ActionRow()
             r.set_title(k)
             r.set_subtitle(GLib.markup_escape_text(val))
@@ -805,7 +920,8 @@ class Store(Adw.ApplicationWindow):
 
     def op_done(self, app_id, verb, ok, last):
         self.busy.pop(app_id, None)
-        name = BY_ID[app_id][1] if app_id in BY_ID else app_id
+        meta = self.app_meta(app_id)
+        name = meta[1] if meta else app_id
         if ok:
             self.banner.set_revealed(False)
         else:
@@ -820,7 +936,7 @@ class Store(Adw.ApplicationWindow):
     def install(self, app_id):
         self.run_op(app_id, "install", [
             ["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB],
-            ["install", "--user", "-y", "--noninteractive", "flathub", app_id]])
+            ["install", "--user", "--app", "-y", "--noninteractive", "flathub", app_id]])
 
     def remove(self, app_id):
         self.run_op(app_id, "remove", [["uninstall", "-y", "--noninteractive", app_id]])

@@ -2,7 +2,7 @@
 Name=Terminal
 Comment=Bastille terminal emulator
 Exec=bastille-term
-Icon=utilities-terminal-symbolic
+Icon=bastille-terminal
 Terminal=false
 Type=Application
 Categories=System;TerminalEmulator;

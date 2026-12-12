@@ -373,11 +373,11 @@ LEVEL_NAME = {k: n for k, n, *_ in LEVELS}
 
 ACCOUNT_GROUPS = [
     ("Email & encryption", [
-        ("email", "Email", "Connect an existing inbox with your address and password · used by the Mail app", "bl", "mail"),
+        ("email", "Email", "Connect an existing inbox with your address and password · used by Communications", "bl", "mail"),
         ("guerrilla", "Guerrilla Mail address", "A disposable address for sign-ups, no personal details needed", "am", "spark"),
         ("pgp", "PGP key", "Create a new key pair for signing and encrypting mail and messages", "gn", "key")]),
     ("Messaging", [
-        ("signal", "Signal", "Link or register a number · used by the Messages app", "bl", "msg"),
+        ("signal", "Signal", "Link or register a number · used by Communications", "bl", "msg"),
         ("session", "Session", "Create an identity with no phone number, or restore one with your recovery phrase", "gn", "msg2")]),
     ("Network", [
         ("wireguard", "WireGuard VPN", "Import a .conf file from your provider", "pu", "vpn")]),

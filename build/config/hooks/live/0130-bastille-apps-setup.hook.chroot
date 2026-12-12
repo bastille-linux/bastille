@@ -80,6 +80,7 @@ chmod 644 /usr/share/polkit-1/rules.d/50-bastille-helpers.rules 2>/dev/null || t
 
 # ── Desktop database ──────────────────────────────────────────────────────────
 update-desktop-database /usr/share/applications 2>/dev/null || true
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 
 # ── greetd — auto-login live user directly into Sway ─────────────────────────
 # Auto-login is correct for a live system: no password prompt, and greetd

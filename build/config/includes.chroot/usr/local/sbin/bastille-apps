@@ -162,6 +162,45 @@ def install_one(root, app, meta, st):
     print(f"installed {app} {meta.get('version', '')}")
 
 
+def legacy_communications_present(root, st):
+    """Whether the pre-1.2.0 standalone Mail or Messages app is still installed."""
+    for app in ("mail", "messages"):
+        if app in st:
+            return True
+        if any(os.path.exists(path) for path in list(paths(root, app).values()) + [
+                os.path.join(root, "usr/share/applications", f"bastille-{app}.desktop")]):
+            return True
+    return False
+
+
+def remove_legacy_communications(root, st):
+    """Remove old launchers after Communications is installed; keep user data untouched."""
+    for app in ("mail", "messages"):
+        for path in list(paths(root, app).values()) + [
+                os.path.join(root, "usr/share/applications", f"bastille-{app}.desktop")]:
+            for candidate in (path, path + ".previous", path + ".new"):
+                try:
+                    os.unlink(candidate)
+                except FileNotFoundError:
+                    pass
+        st.pop(app, None)
+
+
+def migrate_legacy_communications(root, idx, st):
+    """Install the combined app before removing its predecessor launchers."""
+    if not legacy_communications_present(root, st):
+        return
+    meta = idx.get("communications")
+    if not meta:
+        die("the Communications app is missing from the Bastille app index")
+    if status(root, "communications", meta) != "installed":
+        install_one(root, "communications", meta, st)
+    else:
+        st["communications"] = {"version": meta.get("version", ""),
+                                 "sha256": meta["files"]["main.py"]}
+    remove_legacy_communications(root, st)
+
+
 def cmd_list(a):
     root = a.root
     st = read_state(root)
@@ -201,6 +240,8 @@ def cmd_install(a):
     names = targets(a, idx)
     for n in names:
         install_one(a.root, n, idx[n], st)
+    if "communications" in names:
+        remove_legacy_communications(a.root, st)
     write_state(a.root, st)
 
 
@@ -213,6 +254,8 @@ def cmd_update(a):
         print("all apps are up to date")
     for n in todo:
         install_one(a.root, n, idx[n], st)
+    if not a.names or "communications" in a.names:
+        migrate_legacy_communications(a.root, idx, st)
     write_state(a.root, st)
 
 
