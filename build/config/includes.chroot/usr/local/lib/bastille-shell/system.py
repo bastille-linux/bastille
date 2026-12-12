@@ -48,27 +48,99 @@ def spawn(cmd):
         return False
 
 
-# ── sway ──────────────────────────────────────────────────────────────────────
+# ── window manager adapters ──────────────────────────────────────────────────
+
+WINDOW_MANAGERS = {"sway", "i3", "hyprland", "windowmaker"}
+
+
+def window_manager():
+    selected = os.environ.get("BASTILLE_WINDOW_MANAGER", "").lower()
+    if selected in WINDOW_MANAGERS:
+        return selected
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return "hyprland"
+    if os.environ.get("SWAYSOCK"):
+        return "sway"
+    if os.environ.get("I3SOCK"):
+        return "i3"
+    return "windowmaker" if os.environ.get("DISPLAY") else "sway"
 
 def sway_tree():
+    manager = window_manager()
+    if manager not in ("sway", "i3"):
+        return {}
+    command = "i3-msg" if manager == "i3" else "swaymsg"
     try:
-        return json.loads(run(["swaymsg", "-t", "get_tree", "-r"]))
+        args = [command, "-t", "get_tree"] + (["-r"] if manager == "sway" else [])
+        return json.loads(run(args))
     except Exception:  # noqa: BLE001
         return {}
 
 
+def _hypr_windows():
+    try:
+        data = json.loads(run(["hyprctl", "-j", "clients"]))
+    except Exception:
+        return []
+    out = []
+    for item in data if isinstance(data, list) else []:
+        address = str(item.get("address", ""))
+        if item.get("pid") == os.getpid():
+            continue
+        cls = item.get("class", "") or ""
+        workspace = item.get("workspace", {}) or {}
+        special = str(workspace.get("name", "")).startswith("special:")
+        out.append({"app": cls, "app_id": cls, "class": cls, "instance": "",
+                    "sandbox_app_id": item.get("initialClass", "") or "", "sandbox_engine": "",
+                    "title": item.get("title", "") or "", "focused": bool(item.get("focusHistoryID") == 0),
+                    "visible": not special, "scratchpad": special, "id": address, "pid": item.get("pid")})
+    return out
+
+
+def _x11_windows():
+    out = []
+    for line in run(["wmctrl", "-lpGx"]).splitlines():
+        fields = line.split(None, 9)
+        if len(fields) < 10:
+            continue
+        wid, _desk, pid, _x, _y, _w, _h, wm_class, _host, title = fields
+        hidden = "_NET_WM_STATE_HIDDEN" in run(["xprop", "-id", wid, "_NET_WM_STATE"], timeout=1)
+        inst, _, cls = wm_class.partition(".")
+        if pid.isdigit() and int(pid) == os.getpid():
+            continue
+        out.append({"app": cls or inst, "app_id": "", "class": cls or inst, "instance": inst,
+                    "sandbox_app_id": "", "sandbox_engine": "", "title": title, "focused": False,
+                    "visible": not hidden, "scratchpad": hidden, "id": wid,
+                    "pid": int(pid) if pid.isdigit() else 0})
+    active = run(["xprop", "-root", "_NET_ACTIVE_WINDOW"]).rsplit("#", 1)[-1].strip()
+    for win in out:
+        win["focused"] = win["id"].lower() == active.lower()
+    return out
+
+
 def sway_windows_full():
-    """[dict(app, title, focused, id, pid)] for every view."""
+    """Return a common window shape for Sway, i3, Hyprland, and Window Maker."""
+    manager = window_manager()
+    if manager == "hyprland":
+        return _hypr_windows()
+    if manager == "windowmaker":
+        return _x11_windows()
     out = []
 
     def walk(n):
         if n.get("pid") and (n.get("app_id") or n.get("window_properties")):
-            app = n.get("app_id") or (n.get("window_properties") or {}).get("class") or ""
-            out.append({"app": app, "title": n.get("name") or "", "focused": bool(n.get("focused")),
+            props = n.get("window_properties") or {}
+            app = n.get("app_id") or props.get("class") or ""
+            out.append({"app": app, "app_id": n.get("app_id") or "", "class": props.get("class") or "",
+                        "instance": props.get("instance") or "", "sandbox_app_id": n.get("sandbox_app_id") or "",
+                        "sandbox_engine": n.get("sandbox_engine") or "", "title": n.get("name") or "",
+                        "focused": bool(n.get("focused")), "visible": bool(n.get("visible", True)),
+                        "scratchpad": n.get("scratchpad_state") not in (None, "", "none"),
                         "id": n.get("id"), "pid": n.get("pid")})
         for c in n.get("nodes", []) + n.get("floating_nodes", []):
             walk(c)
     walk(sway_tree())
+    out = [win for win in out if win.get("pid") != os.getpid()]
     return out
 
 
@@ -92,13 +164,75 @@ def focused_app():
 
 
 def sway_msg(*args):
-    spawn(["swaymsg", *args])
+    manager = window_manager()
+    if manager == "i3":
+        spawn(["i3-msg", *args])
+    elif manager == "sway":
+        spawn(["swaymsg", *args])
+    elif manager == "hyprland":
+        command = " ".join(str(arg) for arg in args)
+        if command == "exit":
+            spawn(["hyprctl", "dispatch", "exit"])
+        elif command == "reload":
+            spawn(["hyprctl", "reload"])
+        elif command.startswith("[con_id="):
+            match = re.match(r"\[con_id=([^]]+)\]\s+(.*)", command)
+            if match and match.group(2).strip() == "focus":
+                spawn(["hyprctl", "dispatch", "focuswindow", f"address:{match.group(1)}"])
+            elif match and match.group(2).strip() == "move scratchpad":
+                spawn(["hyprctl", "dispatch", "movetoworkspace",
+                       f"special:minimized,address:{match.group(1)}"])
+            elif match and match.group(2).strip() == "scratchpad show":
+                spawn(["hyprctl", "dispatch", "focuswindow", f"address:{match.group(1)}"])
+        else:
+            log(f"unsupported Hyprland command from Sway settings adapter: {command}")
+    elif manager == "windowmaker" and args and args[0] == "exit":
+        spawn(["pkill", "-TERM", "-x", "wmaker"])
+
+
+def focus_window(win):
+    wid = win.get("id")
+    if not wid:
+        return
+    manager = window_manager()
+    if manager in ("sway", "i3"):
+        if win.get("scratchpad"):
+            sway_msg(f"[con_id={wid}]", "scratchpad", "show")
+        sway_msg(f"[con_id={wid}]", "focus")
+    elif manager == "hyprland":
+        if win.get("scratchpad"):
+            spawn(["hyprctl", "dispatch", "togglespecialworkspace", "minimized"])
+        spawn(["hyprctl", "dispatch", "focuswindow", f"address:{wid}"])
+    else:
+        spawn(["wmctrl", "-ia", str(wid)])
+
+
+def minimize_window(win):
+    wid = win.get("id")
+    if not wid:
+        return
+    manager = window_manager()
+    if manager in ("sway", "i3"):
+        sway_msg(f"[con_id={wid}]", "move", "scratchpad")
+    elif manager == "hyprland":
+        spawn(["hyprctl", "dispatch", "movetoworkspace", f"special:minimized,address:{wid}"])
+    else:
+        spawn(["wmctrl", "-ir", str(wid), "-b", "add,hidden"])
+
+
+def quit_window_manager():
+    manager = window_manager()
+    if manager == "windowmaker":
+        spawn(["pkill", "-TERM", "-x", "wmaker"])
+    else:
+        sway_msg("exit")
 
 
 def sway_subscribe(callback):
     """Call callback() on window/workspace events (debounced by the caller)."""
     try:
-        p = subprocess.Popen(["swaymsg", "-t", "subscribe", "-m", '["window","workspace"]'],
+        command = "i3-msg" if window_manager() == "i3" else "swaymsg"
+        p = subprocess.Popen([command, "-t", "subscribe", "-m", '["window","workspace"]'],
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     except Exception:  # noqa: BLE001
         return
@@ -198,7 +332,22 @@ def launch(info):
     try:
         cmdline = _strip_codes(info.get_commandline() or "")
         if getattr(info, "get_boolean", lambda k: False)("Terminal") and cmdline:
-            return spawn(["foot", "-e", *shlex.split(cmdline)])
+            terminal = "foot"
+            active = state_load("active-rice.json", {})
+            rice_id = active.get("id", "") if isinstance(active, dict) else ""
+            manifest = os.path.join(STATE_DIR, "rices", rice_id, "manifest.json") if rice_id else ""
+            profile = read_text(manifest)
+            if profile:
+                try:
+                    terminal = json.loads(profile).get("terminal", "foot")
+                except ValueError:
+                    pass
+            terminal_commands = {"foot": ["foot", "-e"], "alacritty": ["alacritty", "-e"],
+                                 "kitty": ["kitty"]}
+            command = terminal_commands.get(terminal, terminal_commands["foot"])
+            if not shutil.which(command[0]):
+                command = terminal_commands["foot"]
+            return spawn([*command, *shlex.split(cmdline)])
         ctx = Gio.AppLaunchContext()
         ctx.unsetenv("LD_PRELOAD")
         if info.launch([], ctx):

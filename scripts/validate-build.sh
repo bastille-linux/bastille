@@ -57,13 +57,23 @@ while IFS= read -r -d '' list; do
         package=$(printf '%s\n' "$line" | sed 's/[[:space:]]*#.*$//' | awk '{$1=$1; print}')
         [ -n "$package" ] || continue
         case "$package" in
-            *[!A-Za-z0-9+._:-]*) fail "invalid package token '$package' in ${list#$ROOT/}"; continue ;;
+            *[!A-Za-z0-9+._:/-]*) fail "invalid package token '$package' in ${list#$ROOT/}"; continue ;;
         esac
+        suite=""
+        if [[ "$package" == */* ]]; then
+            suite=${package#*/}
+            package=${package%%/*}
+            case "$suite" in trixie-backports) : ;; *) fail "unsupported package suite '$suite' in ${list#$ROOT/}"; continue ;; esac
+        fi
         package=${package%-}
         [ "$package" = "swaybar" ] && fail "stale package reference: swaybar"
         [ "$package" = "greetd-tuigreet" ] && fail "stale package reference: greetd-tuigreet"
         if [ "$CHECK_APT" -eq 1 ]; then
-            apt-cache show "$package" 2>/dev/null | grep -q '^Package:' || fail "package not found in apt metadata: $package"
+            if [ -n "$suite" ]; then
+                apt-cache -t "$suite" show "$package" 2>/dev/null | grep -q '^Package:' || fail "package not found in apt metadata: $package/$suite"
+            else
+                apt-cache show "$package" 2>/dev/null | grep -q '^Package:' || fail "package not found in apt metadata: $package"
+            fi
         fi
     done < "$list"
 done < <(find "$ROOT/build/config/package-lists" -type f -name '*.list.chroot' -print0)

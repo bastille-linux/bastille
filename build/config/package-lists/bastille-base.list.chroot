@@ -44,6 +44,23 @@ xdg-desktop-portal-wlr
 kanshi
 brightnessctl
 
+# Optional Rices session adapters: i3 / Window Maker use Xorg, while Hyprland
+# is pulled from Debian trixie-backports alongside the stable Sway session.
+i3-wm
+i3lock
+wmaker
+xserver-xorg
+xinit
+dbus-x11
+wmctrl
+xdotool
+x11-utils
+hyprland/trixie-backports
+
+# Per-rice terminal choices (foot remains the default and is used by Sway).
+alacritty
+kitty
+
 # Greeter: greetd + our own GTK greeter (bastille-greeter) run inside cage
 greetd
 cage

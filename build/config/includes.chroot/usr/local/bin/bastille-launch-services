@@ -1,6 +1,13 @@
 #!/bin/sh
-# bastille-launch-services — started by Sway exec_always
-# Starts user-space daemons that need the Wayland session running.
+# bastille-launch-services — session integration daemons.
+
+case "${BASTILLE_WINDOW_MANAGER:-sway}" in
+    i3|windowmaker)
+        pgrep -x lxpolkit >/dev/null 2>&1 || lxpolkit &
+        wait
+        exit 0
+        ;;
+esac
 
 # clipboard history for the launcher (notifications are served by bastille-shell)
 pgrep -f 'wl-paste.*cliphist' >/dev/null 2>&1 || {

@@ -16,6 +16,44 @@ def layer_window(app, edge_anchors, layer=LS.Layer.TOP, exclusive=0, kb=LS.Keybo
     win = Gtk.Window(application=app)
     win.add_css_class("shell")
     win.set_decorated(False)
+    display = Gdk.Display.get_default()
+    backend = display.get_name().lower() if display else ""
+    # Gtk4LayerShell is Wayland-only. On i3/Window Maker, keep the same panel
+    # widgets as ordinary undecorated windows rather than failing to start.
+    if not backend.startswith("wayland"):
+        try:
+            monitors = display.get_monitors() if display else None
+            monitor = monitors.get_item(0) if monitors and monitors.get_n_items() else None
+            geometry = monitor.get_geometry() if monitor else None
+            width, height = (geometry.width, geometry.height) if geometry else (1280, 800)
+        except Exception:
+            width, height = 1280, 800
+        try:
+            win.set_keep_above(True)
+        except Exception:
+            pass
+        win.set_resizable(False)
+        try:
+            win.set_type_hint(Gdk.WindowTypeHint.DOCK)
+            win.set_skip_taskbar_hint(True)
+            win.set_skip_pager_hint(True)
+        except Exception:
+            pass
+        if edge_anchors == ALL_EDGES:
+            win.set_default_size(width, height)
+            win.set_halign(Gtk.Align.FILL)
+            win.set_valign(Gtk.Align.FILL)
+            return win
+        if LS.Edge.TOP in edge_anchors:
+            win.set_halign(Gtk.Align.FILL)
+            win.set_valign(Gtk.Align.START)
+            win.set_hexpand(True)
+            win.set_default_size(width, max(28, exclusive))
+        elif LS.Edge.BOTTOM in edge_anchors:
+            win.set_halign(Gtk.Align.CENTER)
+            win.set_valign(Gtk.Align.END)
+            win.set_default_size(int(width * 0.88), 80)
+        return win
     LS.init_for_window(win)
     LS.set_layer(win, layer)
     for edge in (LS.Edge.TOP, LS.Edge.BOTTOM, LS.Edge.LEFT, LS.Edge.RIGHT):

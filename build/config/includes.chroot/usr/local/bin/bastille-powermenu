@@ -10,7 +10,7 @@ class PowerMenu(Gtk.Window):
     def _power(self, action):
         """Use elogind's D-Bus API when available, then OpenRC fallbacks."""
         if action == "lock":
-            return ["swaylock"]
+            return ["/usr/local/sbin/bastille-lock"]
         if action == "suspend":
             return ["loginctl", "suspend"] if shutil.which("loginctl") else ["rc-service", "acpid", "suspend"]
         if action == "reboot":

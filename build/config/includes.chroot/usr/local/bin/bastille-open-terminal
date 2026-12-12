@@ -1,0 +1,29 @@
+#!/bin/sh
+# Open the terminal selected by the active Rice profile.
+terminal=$(python3 - <<'PY'
+import json, os, re
+root = os.path.expanduser("~/.config/bastille")
+try:
+    state = json.load(open(os.path.join(root, "active-rice.json")))
+    rice_id = state.get("id", "")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", rice_id):
+        raise ValueError("bad profile id")
+    profile = json.load(open(os.path.join(root, "rices", rice_id, "manifest.json")))
+    term = profile.get("terminal", "foot")
+    print(term if term in ("foot", "alacritty", "kitty") else "foot")
+except Exception:
+    print("foot")
+PY
+)
+if [ "$#" -eq 0 ]; then
+    case "$terminal" in
+        alacritty) exec alacritty ;;
+        kitty) exec kitty ;;
+        *) exec foot ;;
+    esac
+fi
+case "$terminal" in
+    alacritty) exec alacritty -e "$@" ;;
+    kitty) exec kitty "$@" ;;
+    *) exec foot -e "$@" ;;
+esac

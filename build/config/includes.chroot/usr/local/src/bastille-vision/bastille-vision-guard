@@ -135,10 +135,13 @@ class BrightnessController:
 # ── Screen lock state ──────────────────────────────────────────────────────
 
 def is_screen_locked():
-    """Return True if swaylock is running (screen is locked)."""
+    """Return True if the active Wayland or X11 screen locker is running."""
     try:
-        r = subprocess.run(["pgrep", "-x", "swaylock"], capture_output=True)
-        return r.returncode == 0
+        for locker in ("swaylock", "i3lock"):
+            r = subprocess.run(["pgrep", "-x", locker], capture_output=True)
+            if r.returncode == 0:
+                return True
+        return False
     except OSError:
         return False
 

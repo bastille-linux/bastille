@@ -85,13 +85,14 @@ TILES = {
     "sheets": ("#46dc86", "#128a47"), "presentations": ("#ffa94d", "#e0670f"), "install": ("#8a70ff", "#4a35d6"),
     "launcher": ("#6a6e74", "#34373b"), "generic": ("#7b8088", "#4a4e55"),
     "store": ("#3fb8ff", "#1a4fe0"), "update": ("#8d8bff", "#4a43d8"), "setup": ("#a8aab0", "#5e6066"),
+    "trash": ("#9ca3af", "#4b5563"),
 }
 TILE_GLYPH = {"files": "folder", "browser": "globe", "terminal": "term", "settings": "gear", "mail": "mail",
               "messages": "msg", "notes": "notes", "calendar": "cal", "music": "music", "weather": "cloud",
               "communications": "chat",
               "maps": "map", "documents": "doc", "sheets": "table", "presentations": "slides",
               "install": "download", "launcher": "apps", "generic": "apps", "store": "store",
-              "update": "download", "setup": "gear"}
+              "update": "download", "setup": "gear", "trash": "trash"}
 
 _cache = {}
 

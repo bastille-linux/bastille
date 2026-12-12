@@ -3,7 +3,7 @@
 
 # ── Variables ─────────────────────────────────────────────────────────────────
 set $mod Mod4
-set $term foot
+set $term bastille-open-terminal
 # Always route locking through Bastille's keyguard-aware wrapper.  Calling
 # swaylock directly would leave the in-memory LUKS half resident during idle,
 # lid-close, suspend, and manual lock events.

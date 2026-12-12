@@ -1,0 +1,19 @@
+#!/bin/sh
+# xinit client entry point for i3 and Window Maker rice profiles.
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+bastille-launch-services >/dev/null 2>&1 &
+bastille-autostart >/dev/null 2>&1 &
+case "${BASTILLE_WINDOW_MANAGER:-i3}" in
+    i3)
+        bastille-shell >/dev/null 2>&1 &
+        exec i3 -c "$HOME/.config/i3/config"
+        ;;
+    windowmaker)
+        bastille-shell >/dev/null 2>&1 &
+        exec wmaker
+        ;;
+    *)
+        echo "Unsupported X11 rice: ${BASTILLE_WINDOW_MANAGER:-unset}" >&2
+        exit 2
+        ;;
+esac

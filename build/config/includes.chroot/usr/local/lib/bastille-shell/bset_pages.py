@@ -47,7 +47,7 @@ def sysctl(key):
 
 
 def swaymsg(*args):
-    sh(["swaymsg", *args])
+    system.sway_msg(*args)
 
 
 def write_sway_input(name, lines):

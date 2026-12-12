@@ -33,6 +33,7 @@ class Bar:
     def __init__(self, app, shell):
         self.shell = shell
         self.win = layer_window(app, {LS.Edge.TOP, LS.Edge.LEFT, LS.Edge.RIGHT}, exclusive=28)
+        self.win.set_title("Bastille Menu Bar")
         box = Gtk.Box(spacing=2)
         box.add_css_class("bar")
 
@@ -179,54 +180,283 @@ class Dock:
     def __init__(self, app, shell):
         self.shell = shell
         self.win = layer_window(app, {LS.Edge.BOTTOM}, exclusive=80, margins={LS.Edge.BOTTOM: 6})
+        self.win.set_title("Bastille Dock")
         self.box = Gtk.Box(spacing=6)
         self.box.add_css_class("dock")
         self.box.set_margin_top(18)       # headroom so hover-zoom and the launch bounce are not clipped
         self.box.set_valign(Gtk.Align.END)
-        self.items = []     # (kind, desktop_id, dot widget)
-        for kind, did in DOCK:
-            info = system.app_by_id(did + ".desktop")
-            if info is None:
+        self.box.set_halign(Gtk.Align.CENTER)
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.scroll.set_overlay_scrolling(True)
+        try:
+            monitors = self.win.get_display().get_monitors()
+            monitor = monitors.get_item(0) if monitors.get_n_items() else None
+            width = monitor.get_geometry().width if monitor else 1200
+        except Exception:
+            width = 1200
+        self.scroll.set_size_request(max(420, int(width * 0.88)), 80)
+        self.scroll.set_child(self.box)
+        self.pins = self._load_pins()
+        self._signature = None
+        self._dots = {}
+        self._draw([], [], [])
+        self.win.set_child(self.scroll)
+
+    @staticmethod
+    def _load_pins():
+        saved = system.state_load("dock.json", None)
+        if isinstance(saved, dict) and isinstance(saved.get("pinned"), list):
+            return list(dict.fromkeys(str(x) for x in saved["pinned"] if isinstance(x, str)))
+        return [did for _kind, did in DOCK]
+
+    def _save_pins(self):
+        system.state_save("dock.json", {"pinned": self.pins})
+
+    @staticmethod
+    def _token(value):
+        value = (value or "").strip().lower()
+        return value[:-8] if value.endswith(".desktop") else value
+
+    def _match_info(self, win, apps):
+        tokens = {self._token(win.get(k, "")) for k in ("app_id", "class", "instance", "sandbox_app_id", "app")}
+        tokens.discard("")
+        exact = []
+        suffix = []
+        # Flatpak's sandbox app ID and desktop file ID are the strongest match;
+        # StartupWMClass and X11 class cover browsers with non-package app IDs.
+        for info in apps:
+            base = self._token(system.desktop_base(info))
+            if not base:
                 continue
-            self._add(kind, did, info.get_display_name(), lambda i=info: system.launch(i))
+            names = {base}
+            for getter in ("get_startup_wm_class",):
+                try:
+                    value = getattr(info, getter)() or ""
+                    names.add(self._token(value.rsplit("/", 1)[-1]))
+                except Exception:
+                    pass
+            for key in ("X-Flatpak", "StartupWMClass"):
+                try:
+                    value = info.get_string(key) or ""
+                    names.add(self._token(value))
+                except Exception:
+                    pass
+            names.discard("")
+            if tokens & names:
+                exact.append(info)
+                continue
+            # Some Wayland clients use a short app ID while the desktop entry
+            # contains its reverse-DNS name. Only accept a unique final component.
+            suffixes = {n.rsplit(".", 1)[-1].replace("_", "-") for n in names}
+            if any(t.rsplit(".", 1)[-1].replace("_", "-") in suffixes for t in tokens):
+                suffix.append(info)
+        return exact[0] if exact else (suffix[0] if len(suffix) == 1 else None)
+
+    def _app_name(self, win, info):
+        if info:
+            return info.get_display_name()
+        return pretty_app(win.get("sandbox_app_id") or win.get("app_id") or win.get("class") or win.get("app"))
+
+    def _icon(self, info, fallback, size=48):
+        if info:
+            try:
+                gicon = info.get_icon()
+                if gicon:
+                    image = Gtk.Image.new_from_gicon(gicon)
+                    image.set_pixel_size(size)
+                    return icons.squircle(image, size)
+            except Exception as e:
+                system.log(f"dock icon lookup failed for {system.desktop_base(info)}: {e}")
+        try:
+            theme = Gtk.IconTheme.get_for_display(self.win.get_display())
+            for name in (fallback, "application-x-executable"):
+                if name and theme.has_icon(name):
+                    image = Gtk.Image.new_from_icon_name(name)
+                    image.set_pixel_size(size)
+                    return icons.squircle(image, size)
+        except Exception:
+            pass
+        return icons.tile("generic", size)
+
+    def _separator(self):
         sep = Gtk.Box()
         sep.add_css_class("dock-sep")
         self.box.append(sep)
-        self._add("launcher", "", "Apps", lambda: shell.show_launcher("apps"), track=False)
-        self.win.set_child(self.box)
 
-    def _add(self, kind, did, name, action, track=True):
+    def _popover(self, button, rows):
+        pop = Gtk.Popover()
+        pop.add_css_class("menu")
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        for title, action in rows:
+            if title == "—":
+                col.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+                continue
+            item = Gtk.Button(label=title)
+            item.add_css_class("menuitem")
+            item.set_halign(Gtk.Align.FILL)
+            item.connect("clicked", lambda _b, fn=action, p=pop: (p.popdown(), fn()))
+            col.append(item)
+        pop.set_child(col)
+        pop.set_parent(button)
+        pop.connect("closed", lambda p: p.unparent())
+        pop.popup()
+
+    def _context(self, button, did, name, windows, pinned):
+        rows = []
+        if did:
+            if pinned:
+                rows.append(("Remove from Dock", lambda: self.unpin(did)))
+            else:
+                rows.append(("Keep in Dock", lambda: self.pin(did)))
+        if windows:
+            rows.append(("—", lambda: None))
+            for win in windows:
+                title = (win.get("title") or name).strip() or name
+                if len(title) > 38:
+                    title = title[:35] + "…"
+                state = "Restore · " if win.get("scratchpad") else "Focus · "
+                rows.append((state + title, lambda w=win: self.focus(w)))
+                if not win.get("scratchpad"):
+                    rows.append(("Minimize · " + title, lambda w=win: self.minimize(w)))
+        if rows:
+            self._popover(button, rows)
+
+    def _button(self, info, name, did, windows, pinned, kind=None, action=None):
         btn = Gtk.Button()
         btn.add_css_class("dockbtn")
         btn.set_tooltip_text(name)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, halign=Gtk.Align.CENTER)
-        col.append(icons.tile(kind, 50))
+        if kind:
+            col.append(icons.tile(kind, 48))
+        else:
+            app_id = system.desktop_base(info) if info else ""
+            col.append(self._icon(info, app_id or "application-x-executable"))
         dot = Gtk.Box(halign=Gtk.Align.CENTER)
         dot.add_css_class("dot")
-        dot.set_opacity(0)
+        dot.set_opacity(1 if windows else 0)
         col.append(dot)
         btn.set_child(col)
-        btn.connect("clicked", lambda b, *_: self.click(did, action, track, b))
+        if action:
+            btn.connect("clicked", lambda b, *_: (bounce(b), action()))
+        elif kind == "launcher":
+            btn.connect("clicked", lambda *_: self.shell.show_launcher("apps"))
+        else:
+            btn.connect("clicked", lambda b, *_: self.activate(info, windows, b))
+            gesture = Gtk.GestureClick()
+            gesture.set_button(3)
+            gesture.connect("pressed", lambda _g, *_: self._context(btn, did, name, windows, pinned))
+            btn.add_controller(gesture)
         self.box.append(btn)
-        if track:
-            self.items.append((did, dot))
-
-    def click(self, did, action, track, btn=None):
-        if track:
-            wins = [w for w in system.sway_windows() if self.match(w[0], did)]
-            if wins:
-                system.sway_msg(f'[con_id={wins[0][3]}]', "focus")
-                return
-            if btn is not None:
-                bounce(btn)
-        action()
+        return btn, dot
 
     @staticmethod
-    def match(win_app, did):
-        w = (win_app or "").lower()
-        base = did.replace("bastille-", "")
-        return w == did or w.endswith("." + base) or w == base or w == "bastille-" + base
+    def focus(win):
+        system.focus_window(win)
+
+    @staticmethod
+    def minimize(win):
+        system.minimize_window(win)
 
     def refresh(self, windows):
-        for did, dot in self.items:
-            dot.set_opacity(1 if any(self.match(w[0], did) for w in windows) else 0)
+        apps = system.all_apps()
+        pinned_infos = {}
+        for info in apps:
+            base = system.desktop_base(info)
+            if base:
+                pinned_infos.setdefault(base, info)
+
+        grouped = {}
+        minimized = []
+        for win in windows:
+            info = self._match_info(win, apps)
+            key = system.desktop_base(info) if info else self._token(
+                win.get("sandbox_app_id") or win.get("app_id") or win.get("class") or win.get("app"))
+            key = key or f"window-{win.get('id', '')}"
+            win = dict(win, _did=key, _info=info)
+            if win.get("scratchpad"):
+                minimized.append(win)
+            else:
+                grouped.setdefault(key, {"info": info, "name": self._app_name(win, info), "windows": []})["windows"].append(win)
+
+        pinned_set = set(self.pins)
+        pinned = []
+        for kind, did in DOCK:
+            if did in pinned_set:
+                info = pinned_infos.get(did)
+                if info:
+                    pinned.append((did, kind, info, [w for w in grouped.get(did, {}).get("windows", [])]))
+        for did in self.pins:
+            if did in {d for _k, d in DOCK}:
+                continue
+            info = pinned_infos.get(did)
+            if info:
+                pinned.append((did, None, info, grouped.get(did, {}).get("windows", [])))
+
+        open_apps = [(did, data) for did, data in grouped.items() if did not in pinned_set]
+        open_apps.sort(key=lambda pair: pair[1]["name"].casefold())
+        minimized.sort(key=lambda w: (self._app_name(w, w.get("_info")).casefold(), w.get("title", "").casefold()))
+        signature = (tuple((did, tuple(w.get("id") for w in wins)) for did, _kind, _info, wins in pinned),
+                     tuple((did, tuple(w.get("id") for w in d["windows"])) for did, d in open_apps),
+                     tuple((w.get("id"), w.get("title")) for w in minimized), tuple(self.pins))
+        if signature == self._signature:
+            return
+        self._signature = signature
+        self._draw(pinned, open_apps, minimized)
+
+    def activate(self, info, windows, btn=None):
+        if windows:
+            active = next((w for w in windows if w.get("focused")), windows[0])
+            self.focus(active)
+            return
+        if info:
+            if btn:
+                bounce(btn)
+            system.launch(info)
+
+    def pin(self, did):
+        if did and did not in self.pins:
+            self.pins.append(did)
+            self._save_pins()
+            self._signature = None
+            self.refresh(system.sway_windows_full())
+
+    def unpin(self, did):
+        self.pins = [item for item in self.pins if item != did]
+        self._save_pins()
+        self._signature = None
+        self.refresh(system.sway_windows_full())
+
+    def _draw(self, pinned, open_apps, minimized):
+        child = self.box.get_first_child()
+        while child:
+            following = child.get_next_sibling()
+            self.box.remove(child)
+            child = following
+        self._dots = {}
+        for did, kind, info, wins in pinned:
+            btn, dot = self._button(info, info.get_display_name(), did, wins, True, kind)
+            self._dots[did] = dot
+        # Keep the application launcher readily available after pinned apps.
+        self._separator()
+        self._button(None, "Apps", "", [], False, "launcher")
+        if open_apps:
+            self._separator()
+            for did, data in open_apps:
+                btn, _dot = self._button(data["info"], data["name"], did, data["windows"], False)
+                self._dots[did] = _dot
+        self._separator()
+        for win in minimized:
+            info = win.get("_info")
+            name = self._app_name(win, info)
+            title = (win.get("title") or name).strip() or name
+            btn, _dot = self._button(info, title, win.get("_did", ""), [win], False)
+            btn.add_css_class("dock-minimized")
+            btn.connect("clicked", lambda _b, w=win: self.focus(w))
+            gesture = Gtk.GestureClick()
+            gesture.set_button(3)
+            gesture.connect("pressed", lambda _g, _n, _x, _y, b=btn, w=win, nm=name:
+                            self._context(b, w.get("_did", ""), nm, [w], w.get("_did") in self.pins))
+            btn.add_controller(gesture)
+        self._separator()
+        self._button(None, "Trash", "", [], False, "trash", lambda: system.open_path("trash:///"))

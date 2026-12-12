@@ -343,7 +343,7 @@ class Launcher:
                 ("Settings", "gear", lambda: system.spawn(["bastille-settings"])),
                 ("App Store", "store", lambda: system.spawn(["bastille-store"])),
                 ("Force Quit…", "x", lambda: s.show_force_quit()),
-                ("Log Out", "x", lambda: system.sway_msg("exit")),
+                ("Log Out", "x", lambda: system.quit_window_manager()),
                 ("Restart", "restart", lambda: system.spawn(["reboot"])),
                 ("Power Off", "power", lambda: system.spawn(["poweroff"]))]
 

@@ -44,6 +44,7 @@ jobs:
       - name: Validate build inputs
         run: |
           sed -i 's/^Components: main$/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources
+          echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/bastille-backports.list
           apt-get update -qq
           bash scripts/validate-build.sh --check-apt
           bash scripts/test-installer-preflight.sh
@@ -142,7 +143,7 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
-          body_path: .github/release-notes-v1.2.0.md
+          body_path: .github/release-notes-v1.2.1.md
           draft: false
           files: |
             bastille-live-amd64.iso

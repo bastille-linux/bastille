@@ -86,7 +86,7 @@ class AppleMenu:
         add(self.item("Lock Screen", lambda: system.spawn(["bastille-lock"]), "Super+Esc"))
         add(self.item(f"Log Out {user}…", lambda: self.dialog.confirm(
             f"Log out {user}?", "Open apps will be closed and anything unsaved will be lost.", "Log Out",
-            lambda: system.sway_msg("exit"), destructive=True, glyph="x")))
+            lambda: system.quit_window_manager(), destructive=True, glyph="x")))
 
     def recent_row(self):
         b = Gtk.Button()
@@ -133,7 +133,7 @@ class AppleMenu:
 
     # ── actions ───────────────────────────────────────────────────────────────
     def sleep(self):
-        system.spawn(["swaylock", "-f"])
+        system.spawn(["/usr/local/sbin/bastille-lock"])
 
     def about(self):
         d = system.about_info()

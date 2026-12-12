@@ -73,9 +73,20 @@ def switch_row(glyph, tone, title, desc, active, on_change):
 RICE_ROOT = os.path.join(CONFIG_DIR, "rices")
 RICE_ACTIVE = os.path.join(CONFIG_DIR, "active-rice.json")
 RICE_BACKUPS = os.path.join(CONFIG_DIR, "rice-backups")
+RICE_WMS = {
+    "sway": ("Sway", ".config/sway/config", "sway", "wayland"),
+    "i3": ("i3", ".config/i3/config", "i3", "x11"),
+    "hyprland": ("Hyprland", ".config/hypr/hyprland.lua", "Hyprland", "wayland"),
+    "windowmaker": ("Window Maker", "GNUstep/Defaults/WindowMaker", "wmaker", "x11"),
+}
 RICE_HOME_FILES = (
     ".config/sway/config",
+    ".config/i3/config",
+    ".config/hypr/hyprland.lua",
+    "GNUstep/Defaults/WindowMaker",
     ".config/foot/foot.ini",
+    ".config/alacritty/alacritty.toml",
+    ".config/kitty/kitty.conf",
     ".config/swaylock/config",
     ".config/bastille/user.css",
     ".config/bastille/appearance.json",
@@ -116,6 +127,10 @@ def _rice_profile(rice_id):
     manifest = _rice_json(os.path.join(root, "manifest.json"))
     if not isinstance(manifest, dict) or manifest.get("schema") != 1:
         return None
+    manifest.setdefault("window_manager", "sway")
+    manifest.setdefault("terminal", "foot")
+    if manifest["window_manager"] not in RICE_WMS:
+        manifest["window_manager"] = "sway"
     return {"id": rice_id, "root": root, **manifest}
 
 
@@ -144,6 +159,10 @@ def _rice_store_home(source_home, profile_home):
         source = os.path.join(source_home, relative)
         if relative == ".config/sway/config" and not os.path.isfile(source):
             source = "/etc/skel/.config/sway/config"
+        elif relative == ".config/i3/config" and not os.path.isfile(source):
+            source = "/etc/skel/.config/i3/config"
+        elif relative == ".config/hypr/hyprland.lua" and not os.path.isfile(source):
+            source = "/etc/skel/.config/hypr/hyprland.lua"
         target = os.path.join(profile_home, relative)
         if os.path.isfile(source):
             os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -186,7 +205,9 @@ def _rice_create(name, source_id=None):
         else:
             _rice_store_home(os.path.expanduser("~"), os.path.join(root, "home"))
         _rice_write_json(os.path.join(root, "manifest.json"),
-                         {"schema": 1, "name": name, "created": int(time.time()), "updated": int(time.time())})
+                         {"schema": 1, "name": name, "created": int(time.time()), "updated": int(time.time()),
+                          "window_manager": source.get("window_manager", "sway") if source else "sway",
+                          "terminal": source.get("terminal", "foot") if source else "foot"})
     except Exception:
         shutil.rmtree(root, ignore_errors=True)
         raise
@@ -204,13 +225,18 @@ def _rice_save(rice_id):
     _rice_write_json(os.path.join(RICE_ROOT, rice_id, "manifest.json"), profile)
 
 
-def _rice_validate(rice_id, override_config=None):
-    """Validate the stored Sway config together with this profile's own fragments."""
+def _rice_validate(rice_id, override_config=None, manager_override=None):
+    """Validate the selected window-manager config before activating a rice."""
     profile = _rice_profile(rice_id)
     if not profile:
         return False, "The selected rice is missing or damaged."
+    manager = manager_override or profile.get("window_manager", "sway")
+    if manager not in RICE_WMS:
+        return False, "This rice names an unsupported window manager."
+    if not shutil.which(RICE_WMS[manager][2]):
+        return False, f"{RICE_WMS[manager][0]} is not installed in this system."
     home = os.path.join(profile["root"], "home")
-    config = os.path.join(home, ".config", "sway", "config")
+    config = os.path.join(home, RICE_WMS[manager][1])
     if override_config is not None:
         text = override_config
     elif os.path.isfile(config):
@@ -218,35 +244,44 @@ def _rice_validate(rice_id, override_config=None):
             with open(config) as f:
                 text = f.read()
         except OSError as e:
-            return False, f"Could not read the Sway config: {e}"
+            return False, f"Could not read the {RICE_WMS[manager][0]} config: {e}"
     else:
-        text = read("/etc/skel/.config/sway/config")
+        text = read(os.path.join("/etc/skel", RICE_WMS[manager][1]))
     try:
+        if manager == "windowmaker":
+            return True, "Window Maker preferences are ready to load at next login."
         with tempfile.TemporaryDirectory(prefix="bastille-rice-") as temp:
-            fragments = os.path.join(temp, "fragments")
-            os.makedirs(fragments, exist_ok=True)
-            profile_fragments = os.path.join(home, ".config", "bastille", "fragments")
-            if os.path.isdir(profile_fragments):
-                for path in os.listdir(profile_fragments):
-                    if path.endswith(".sway") and os.path.isfile(os.path.join(profile_fragments, path)):
-                        shutil.copy2(os.path.join(profile_fragments, path), os.path.join(fragments, path))
-            include = f"include {fragments}/*.sway"
-            pattern = r"(?m)^\s*include\s+[\"']?~/.config/bastille/\*\.sway[\"']?(?:\s+#.*)?\s*$"
-            if re.search(pattern, text):
-                text = re.sub(pattern, include, text)
-            elif os.listdir(fragments):
-                text += "\n" + include + "\n"
             config_check = os.path.join(temp, "config")
             with open(config_check, "w") as f:
                 f.write(text)
-            result = subprocess.run(["sway", "-C", "-c", config_check], capture_output=True,
-                                    text=True, timeout=12)
+            if manager == "sway":
+                fragments = os.path.join(temp, "fragments")
+                os.makedirs(fragments, exist_ok=True)
+                profile_fragments = os.path.join(home, ".config", "bastille", "fragments")
+                if os.path.isdir(profile_fragments):
+                    for path in os.listdir(profile_fragments):
+                        if path.endswith(".sway") and os.path.isfile(os.path.join(profile_fragments, path)):
+                            shutil.copy2(os.path.join(profile_fragments, path), os.path.join(fragments, path))
+                include = f"include {fragments}/*.sway"
+                pattern = r"(?m)^\s*include\s+[\"']?~/.config/bastille/\*\.sway[\"']?(?:\s+#.*)?\s*$"
+                if re.search(pattern, text):
+                    text = re.sub(pattern, include, text)
+                elif os.listdir(fragments):
+                    text += "\n" + include + "\n"
+                with open(config_check, "w") as f:
+                    f.write(text)
+                command = ["sway", "-C", "-c", config_check]
+            elif manager == "i3":
+                command = ["i3", "-C", "-c", config_check]
+            else:
+                command = ["Hyprland", "--verify-config", "-c", config_check]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError) as e:
-        return False, f"Could not validate the Sway config: {e}"
+        return False, f"Could not validate the {RICE_WMS[manager][0]} config: {e}"
     if result.returncode:
         detail = (result.stderr or result.stdout).strip().splitlines()
-        return False, (detail[-1][:240] if detail else "Sway rejected this config.")
-    return True, "Sway config is valid."
+        return False, (detail[-1][:240] if detail else f"{RICE_WMS[manager][0]} rejected this config.")
+    return True, f"{RICE_WMS[manager][0]} config is valid."
 
 
 def _rice_make_backup(label="before-apply"):
@@ -274,15 +309,14 @@ def _rice_install_home(profile_home):
         source = os.path.join(profile_home, relative)
         if relative == ".config/sway/config" and not os.path.isfile(source):
             source = "/etc/skel/.config/sway/config"
+        elif relative == ".config/i3/config" and not os.path.isfile(source):
+            source = "/etc/skel/.config/i3/config"
+        elif relative == ".config/hypr/hyprland.lua" and not os.path.isfile(source):
+            source = "/etc/skel/.config/hypr/hyprland.lua"
         target = os.path.join(home, relative)
         if os.path.isfile(source):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copy2(source, target)
-        else:
-            try:
-                os.remove(target)
-            except FileNotFoundError:
-                pass
     config_dir = os.path.join(home, ".config", "bastille")
     os.makedirs(config_dir, exist_ok=True)
     for path in os.listdir(config_dir):
@@ -296,11 +330,16 @@ def _rice_install_home(profile_home):
                 shutil.copy2(os.path.join(fragments, path), os.path.join(config_dir, path))
 
 
-def _rice_reload():
-    result = subprocess.run(["swaymsg", "reload"], capture_output=True, text=True, timeout=6)
+def _rice_reload(manager):
+    commands = {"sway": ["swaymsg", "reload"], "i3": ["i3-msg", "reload"],
+                "hyprland": ["hyprctl", "reload"], "windowmaker": ["wmaker", "--replace"]}
+    command = commands.get(manager)
+    if not command:
+        raise ValueError(f"Unsupported window manager: {manager}")
+    result = subprocess.run(command, capture_output=True, text=True, timeout=12)
     if result.returncode or "error" in (result.stdout + result.stderr).lower():
         detail = (result.stderr or result.stdout).strip().splitlines()
-        raise RuntimeError(detail[-1][:240] if detail else "Sway did not accept the reload command.")
+        raise RuntimeError(detail[-1][:240] if detail else f"{RICE_WMS[manager][0]} did not accept the reload command.")
     appearance = _rice_json(os.path.join(os.path.expanduser("~"), ".config", "bastille", "appearance.json"), {})
     scheme = appearance.get("colour_scheme", 0) if isinstance(appearance, dict) else 0
     schemes = ["'prefer-dark'", "'prefer-light'", "'default'"]
@@ -329,19 +368,23 @@ def _rice_apply(rice_id, validated=False):
     if active_id and active_id != rice_id and _rice_profile(active_id):
         ok, detail = _rice_validate(active_id)
         if not ok:
-            raise ValueError(f"Fix the active Sway setup before switching profiles: {detail}")
+            raise ValueError(f"Fix the active {RICE_WMS[_rice_profile(active_id).get('window_manager', 'sway')][0]} setup before switching profiles: {detail}")
         _rice_save(active_id)
     backup = _rice_make_backup()
+    target = _rice_profile(rice_id)
+    manager = target.get("window_manager", "sway")
+    current_manager = system.window_manager()
     try:
         _rice_install_home(os.path.join(RICE_ROOT, rice_id, "home"))
-        _rice_reload()
-        _rice_write_json(RICE_ACTIVE, {"id": rice_id})
+        _rice_write_json(RICE_ACTIVE, {"id": rice_id, "window_manager": manager})
+        if manager == current_manager:
+            _rice_reload(manager)
     except Exception:
         _rice_install_home(os.path.join(backup, "home"))
         state = _rice_json(os.path.join(backup, "state.json"), {})
         _rice_write_json(RICE_ACTIVE, {"id": state.get("active_id", "")})
         try:
-            _rice_reload()
+            _rice_reload(current_manager)
         except Exception:
             pass
         raise
@@ -359,14 +402,18 @@ def _rice_rollback():
     try:
         _rice_install_home(os.path.join(target, "home"))
         state = _rice_json(os.path.join(target, "state.json"), {})
-        _rice_reload()
-        _rice_write_json(RICE_ACTIVE, {"id": state.get("active_id", "")})
+        profile_id = state.get("active_id", "")
+        profile = _rice_profile(profile_id)
+        manager = profile.get("window_manager", "sway") if profile else "sway"
+        if manager == system.window_manager():
+            _rice_reload(manager)
+        _rice_write_json(RICE_ACTIVE, {"id": profile_id, "window_manager": manager})
     except Exception:
         _rice_install_home(os.path.join(current, "home"))
         state = _rice_json(os.path.join(current, "state.json"), {})
         _rice_write_json(RICE_ACTIVE, {"id": state.get("active_id", "")})
         try:
-            _rice_reload()
+            _rice_reload(system.window_manager())
         except Exception:
             pass
         raise
@@ -580,7 +627,12 @@ class UpdatesPage(Page):
 CONFIG_FILES = [
     # label, path, default source, how to apply
     ("Sway (window manager)", "~/.config/sway/config", "/etc/skel/.config/sway/config", "sway"),
+    ("i3 (window manager)", "~/.config/i3/config", "/etc/skel/.config/i3/config", "i3"),
+    ("Hyprland (window manager)", "~/.config/hypr/hyprland.lua", "/etc/skel/.config/hypr/hyprland.lua", "hyprland"),
+    ("Window Maker preferences", "~/GNUstep/Defaults/WindowMaker", None, "windowmaker"),
     ("Terminal (foot)", "~/.config/foot/foot.ini", None, "none"),
+    ("Terminal (Alacritty)", "~/.config/alacritty/alacritty.toml", None, "none"),
+    ("Terminal (Kitty)", "~/.config/kitty/kitty.conf", None, "none"),
     ("Shell style (CSS)", "~/.config/bastille/user.css", None, "shell"),
     ("Screen lock", "~/.config/swaylock/config", "/etc/skel/.config/swaylock/config", "none"),
 ]
@@ -597,7 +649,7 @@ ACCENTS = [("Bastille Blue", "#4f8fd4"), ("Red", "#e5534b"), ("Green", "#3fb950"
 
 
 class RicesPanel(Gtk.Box):
-    """Manage named Sway configuration profiles without pretending to switch WMs."""
+    """Manage named profile bundles across the shipped window-manager adapters."""
 
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -605,6 +657,7 @@ class RicesPanel(Gtk.Box):
         self.selected_id = self.active_id
         self.on_selected = None
         self.on_applied = None
+        self._syncing = False
         self.picker = Gtk.DropDown.new_from_strings(["Loading profiles…"])
         self.picker.set_hexpand(True)
         self.picker.connect("notify::selected", self._picked)
@@ -613,6 +666,18 @@ class RicesPanel(Gtk.Box):
         row.append(button("New", self.new_profile, "pri"))
         row.append(button("Duplicate", self.duplicate_profile))
         self.append(row)
+
+        wm_row = Gtk.Box(spacing=8)
+        wm_row.append(label("Window manager", "b2-desc"))
+        self.manager_pick = select([item[0] for item in RICE_WMS.values()], 0, self._manager_changed)
+        wm_row.append(self.manager_pick)
+        self.append(wm_row)
+        term_row = Gtk.Box(spacing=8)
+        term_row.append(label("Terminal", "b2-desc"))
+        self.terminals = [("Foot", "foot"), ("Alacritty", "alacritty"), ("Kitty", "kitty")]
+        self.terminal_pick = select([item[0] for item in self.terminals], 0, self._terminal_changed)
+        term_row.append(self.terminal_pick)
+        self.append(term_row)
 
         actions = Gtk.Box(spacing=8)
         actions.append(button("Save active setup", self.save_active))
@@ -625,6 +690,28 @@ class RicesPanel(Gtk.Box):
 
     def _profiles(self):
         return _rice_profiles()
+
+    def _manager_changed(self, index):
+        if self._syncing:
+            return
+        managers = list(RICE_WMS)
+        if index >= len(managers):
+            return
+        self._update_manifest("window_manager", managers[index])
+
+    def _terminal_changed(self, index):
+        if not self._syncing and index < len(self.terminals):
+            self._update_manifest("terminal", self.terminals[index][1])
+
+    def _update_manifest(self, key, value):
+        profile = _rice_profile(self.selected_id)
+        if not profile:
+            return
+        manifest = {k: v for k, v in profile.items() if k not in ("id", "root")}
+        manifest[key] = value
+        manifest["updated"] = int(time.time())
+        _rice_write_json(os.path.join(profile["root"], "manifest.json"), manifest)
+        self.refresh_status(f"{key.replace('_', ' ').title()} saved in {profile['name']}. Apply this rice when ready.")
 
     def _picked(self, dropdown, _prop):
         profiles = self._profiles()
@@ -649,6 +736,13 @@ class RicesPanel(Gtk.Box):
         self.picker.set_model(Gtk.StringList.new(names or ["No profiles"]))
         index = next((i for i, p in enumerate(profiles) if p["id"] == self.selected_id), 0)
         self.picker.set_selected(index)
+        profile = _rice_profile(self.selected_id)
+        manager_ids = list(RICE_WMS)
+        terminal_ids = [item[1] for item in self.terminals]
+        self._syncing = True
+        self.manager_pick.set_selected(manager_ids.index(profile.get("window_manager", "sway")) if profile else 0)
+        self.terminal_pick.set_selected(terminal_ids.index(profile.get("terminal", "foot")) if profile else 0)
+        self._syncing = False
         self.refresh_status()
 
     def refresh_status(self, message=None):
@@ -658,9 +752,11 @@ class RicesPanel(Gtk.Box):
             self.status.set_text(message)
         elif selected:
             active_name = active["name"] if active else "Unknown"
-            self.status.set_text(f"Active: {active_name}. Selected: {selected['name']}. Appearance controls above edit the active setup; the config editor edits the selected setup. Profiles currently configure Sway only.")
+            manager = RICE_WMS[selected.get("window_manager", "sway")][0]
+            terminal = selected.get("terminal", "foot")
+            self.status.set_text(f"Active: {active_name}. Selected: {selected['name']} · {manager} · {terminal}. Same-manager changes reload now; changing to an X11/Wayland session takes effect at next login because running windows cannot move between display servers.")
         else:
-            self.status.set_text("Create a profile to save a named Sway setup.")
+            self.status.set_text("Create a profile to save a named desktop setup.")
 
     def config_path(self, index):
         selected = _rice_profile(self.selected_id)
@@ -674,7 +770,7 @@ class RicesPanel(Gtk.Box):
             self.active_id = _rice_active_id()
             _rice_save(self.active_id)
             if not silent:
-                self.refresh_status("Saved the current Sway setup to its active rice.")
+                self.refresh_status("Saved the current desktop setup to its active rice.")
         except Exception as e:
             self.refresh_status(f"Could not save the active setup: {e}")
 
@@ -705,14 +801,14 @@ class RicesPanel(Gtk.Box):
 
     def new_profile(self):
         self.save_active(silent=True)
-        self._name_dialog("Create a rice", "Start with a copy of the active Sway setup.", "New setup",
+        self._name_dialog("Create a rice", "Start with a copy of the active desktop setup.", "New setup",
                           lambda name: self._create_from_active(name))
 
     def _create_from_active(self, name):
         self.active_id = _rice_active_id()
         rice_id = _rice_create(name, self.active_id)
         self.refresh(rice_id)
-        self.refresh_status("Profile created. Apply it when you are ready to switch the Sway setup.")
+        self.refresh_status("Profile created. Choose its window manager and terminal, then apply when ready.")
         if self.on_selected:
             self.on_selected()
 
@@ -736,8 +832,12 @@ class RicesPanel(Gtk.Box):
             _rice_apply(self.selected_id)
             self.active_id = self.selected_id
             self.refresh(self.selected_id)
-            self.refresh_status("Applied. Sway reloaded; the previous setup is saved for rollback.")
-            if self.on_applied:
+            profile = _rice_profile(self.selected_id)
+            if profile.get("window_manager", "sway") == system.window_manager():
+                self.refresh_status("Applied. The window manager and shell reloaded; the previous setup is saved for rollback.")
+            else:
+                self.refresh_status("Saved for next login. The current session stays open so its running apps are not closed.")
+            if self.on_applied and profile.get("window_manager", "sway") == system.window_manager():
                 self.on_applied()
         except Exception as e:
             self.refresh_status(f"Could not apply profile: {e}")
@@ -830,10 +930,10 @@ class ConfigEditor(Gtk.Box):
         text = self._text()
         p = self._path()
         kind = self.spec[3]
-        if self.rices and kind == "sway":
-            ok, detail = _rice_validate(self.rices.selected_id, override_config=text)
+        if self.rices and kind in RICE_WMS:
+            ok, detail = _rice_validate(self.rices.selected_id, override_config=text, manager_override=kind)
             if not ok:
-                self.msg.set_text("Not saved — Sway rejects this config: " + detail)
+                self.msg.set_text(f"Not saved — {RICE_WMS[kind][0]} rejects this config: " + detail)
                 return
         elif kind == "sway":
             tmp = os.path.join(CONFIG_DIR, ".sway-check")
@@ -853,7 +953,7 @@ class ConfigEditor(Gtk.Box):
             f.write(text)
         if self.rices:
             try:
-                _rice_apply(self.rices.selected_id, validated=(kind == "sway"))
+                _rice_apply(self.rices.selected_id)
                 self.rices.active_id = self.rices.selected_id
                 self.rices.refresh(self.rices.selected_id)
                 self.msg.set_text("Saved and applied. Previous setup is available with Roll back.")
@@ -961,7 +1061,7 @@ class AppearancePage(Page):
         # Rices
         rices_title = label("RICES", "b2-section-title")
         self.add(rices_title)
-        self.add(label("Save multiple named Sway setups and switch between them safely. Applying a rice reloads Sway and the Bastille shell; switching to another window manager is not supported in this session.",
+        self.add(label("Create independent desktop profiles for Sway, i3, Hyprland and Window Maker. Same-session changes reload now; switching between X11 and Wayland is applied at next login so your running apps stay in their current session.",
                        "b2-desc", wrap=True))
         self.add(self.rices)
 

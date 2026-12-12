@@ -13,5 +13,8 @@ set -euo pipefail
 # 1. Evict RAM half from kernel keyring
 /usr/local/sbin/bastille-keyguard evict 2>/dev/null || true
 
-# 2. Lock the screen
-exec swaylock -f -c 000000 --indicator-idle-visible
+# 2. Lock the screen using the session's native locker.
+case "${BASTILLE_WINDOW_MANAGER:-sway}" in
+    i3|windowmaker) exec i3lock -n -c 000000 ;;
+    *) exec swaylock -f -c 000000 --indicator-idle-visible ;;
+esac

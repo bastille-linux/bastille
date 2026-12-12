@@ -1,7 +1,5 @@
 #!/bin/sh
-# Session wrapper started by greetd. There is no logind/elogind on Bastille, so
-# nothing sets XDG_RUNTIME_DIR or a session D-Bus for us; sway cannot start
-# without the former.
+# greetd entry point for the active Bastille rice's window-manager session.
 export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
 uid=$(id -u)
 
@@ -15,27 +13,63 @@ fi
 export XDG_RUNTIME_DIR
 export LANG="${LANG:-C.UTF-8}"
 export LC_ALL="${LC_ALL:-C.UTF-8}"
-export XDG_SESSION_TYPE=wayland
-export XDG_CURRENT_DESKTOP=sway
-export XDG_SESSION_DESKTOP=sway
-# libseat picks logind (elogind) when the login has a session, else seatd.
 export LIBSEAT_LOGLEVEL=debug
 
-# Software rendering + legacy KMS: works on virtio-gpu (UTM/QEMU), VirtualBox
-# and bare metal alike.
-export WLR_RENDERER="${WLR_RENDERER:-pixman}"
-export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"
-export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
-
+wm=$(python3 - <<'PY'
+import json, os, re
+root = os.path.expanduser("~/.config/bastille")
+try:
+    state = json.load(open(os.path.join(root, "active-rice.json")))
+    rice_id = state.get("id", "")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", rice_id):
+        raise ValueError("bad profile id")
+    manifest = json.load(open(os.path.join(root, "rices", rice_id, "manifest.json")))
+    wm = manifest.get("window_manager", "sway")
+    print(wm if wm in ("sway", "i3", "hyprland", "windowmaker") else "sway")
+except Exception:
+    print("sway")
+PY
+)
+export BASTILLE_WINDOW_MANAGER="$wm"
 mkdir -p "$HOME/.local/state" 2>/dev/null
-dbus-run-session -- sway --unsupported-gpu >"$HOME/.local/state/sway.log" 2>&1
-rc=$?
 
-# Sway exited (crash or user quit). Show why on this VT instead of a blank
-# screen, then hand over to a shell so the live system stays debuggable.
-echo "bastille-session: sway exited with status $rc"
-tail -n 40 "$HOME/.local/state/sway.log" 2>/dev/null
-echo "--- seatd.log (tail) ---"
-tail -n 30 /var/log/seatd.log 2>/dev/null
+case "$wm" in
+    sway)
+        export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway XDG_SESSION_DESKTOP=sway
+        export WLR_RENDERER="${WLR_RENDERER:-pixman}"
+        export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"
+        export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
+        dbus-run-session -- sway --unsupported-gpu >"$HOME/.local/state/sway.log" 2>&1
+        rc=$?
+        ;;
+    hyprland)
+        export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
+        dbus-run-session -- Hyprland --config "$HOME/.config/hypr/hyprland.lua" \
+            >"$HOME/.local/state/hyprland.log" 2>&1
+        rc=$?
+        ;;
+    i3|windowmaker)
+        export XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP="$wm" XDG_SESSION_DESKTOP="$wm"
+        dbus-run-session -- startx /usr/local/bin/bastille-x11-session -- :0 vt7 -keeptty \
+            >"$HOME/.local/state/x11-session.log" 2>&1
+        rc=$?
+        ;;
+esac
+
+echo "bastille-session: $wm exited with status $rc"
+case "$wm" in
+    sway) tail -n 40 "$HOME/.local/state/sway.log" 2>/dev/null ;;
+    hyprland) tail -n 40 "$HOME/.local/state/hyprland.log" 2>/dev/null ;;
+    i3|windowmaker) tail -n 40 "$HOME/.local/state/x11-session.log" 2>/dev/null ;;
+esac
+if [ "$rc" -ne 0 ] && [ "$wm" != sway ]; then
+    echo "bastille-session: falling back to Sway for this login"
+    export BASTILLE_WINDOW_MANAGER=sway XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway XDG_SESSION_DESKTOP=sway
+    export WLR_RENDERER="${WLR_RENDERER:-pixman}" WLR_NO_HARDWARE_CURSORS=1 WLR_DRM_NO_ATOMIC=1
+    dbus-run-session -- sway --unsupported-gpu >"$HOME/.local/state/sway-fallback.log" 2>&1
+    rc=$?
+    echo "bastille-session: Sway fallback exited with status $rc"
+    tail -n 40 "$HOME/.local/state/sway-fallback.log" 2>/dev/null
+fi
 echo "--- dropping to shell (type 'exit' to restart the session) ---"
 exec /bin/bash -l

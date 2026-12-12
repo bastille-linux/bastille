@@ -96,6 +96,7 @@ user = "user"
 service = "bastille-session"
 TOML
 chmod 755 /usr/local/bin/bastille-session /etc/init.d/greetd \
+    /usr/local/bin/bastille-x11-session /usr/local/bin/bastille-open-terminal \
     /usr/local/sbin/bastille-install-backend
 
 echo "bastille-apps-setup: done"

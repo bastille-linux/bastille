@@ -77,7 +77,11 @@ class Shell(Gtk.Application):
         self.dock.win.present()
         self.ready = True
         self.sync()
-        system.sway_subscribe(self.queue_sync)
+        if system.window_manager() in ("sway", "i3"):
+            system.sway_subscribe(self.queue_sync)
+        # Also notice apps installed while the Store is open, even when no
+        # compositor window event occurs after their desktop entry is written.
+        GLib.timeout_add_seconds(4, self._poll_sync)
 
     def do_command_line(self, cl):
         try:
@@ -138,11 +142,15 @@ class Shell(Gtk.Application):
         self.sync()
         return False
 
+    def _poll_sync(self):
+        self.sync()
+        return True
+
     def sync(self):
-        wins = system.sway_windows()
+        wins = system.sway_windows_full()
         self.dock.refresh(wins)
-        foc = next((w for w in wins if w[2]), None)
-        self.bar.set_focused(foc[0] if foc else "")
+        foc = next((w for w in wins if w["focused"] and not w["scratchpad"]), None)
+        self.bar.set_focused((foc.get("app_id") or foc.get("class") or foc.get("app")) if foc else "")
 
     # ── panels ───────────────────────────────────────────────────────────────
     def close_panels(self):
