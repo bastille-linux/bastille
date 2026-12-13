@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Communications
+Comment=Mail and private messaging
+Exec=bastille-app-open communications
+Icon=bastille-communications
+Terminal=false
+Categories=Network;Email;Chat;GTK;
+Keywords=mail;messages;chat;communications;

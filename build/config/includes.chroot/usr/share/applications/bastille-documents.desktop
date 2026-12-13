@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Documents
+Comment=Create and edit text documents
+Exec=bastille-app-open documents
+Icon=bastille-documents
+Terminal=false
+Categories=Office;WordProcessor;GTK;
+Keywords=documents;writer;text;

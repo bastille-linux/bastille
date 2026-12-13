@@ -1067,13 +1067,24 @@ class Store(Adw.ApplicationWindow):
 
 class StoreApp(Adw.Application):
     def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.show_bastille_apps = False
+        self.connect("command-line", self.on_command_line)
         self.connect("activate", self.on_activate)
+
+    def on_command_line(self, _app, command_line):
+        self.show_bastille_apps = "--bastille-apps" in command_line.get_arguments()
+        self.activate()
+        command_line.set_exit_status(0)
+        return 0
 
     def on_activate(self, app):
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         appstyle.install()
         win = app.get_active_window() or Store(app)
+        if self.show_bastille_apps:
+            win.nav.select_row(win.nav_rows["bastille"])
+            self.show_bastille_apps = False
         win.present()
 
 

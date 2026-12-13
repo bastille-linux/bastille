@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+Comment=Private messaging client
+Exec=bastille-app-open messages
+Icon=bastille-messages
+Terminal=false
+Categories=Network;Chat;GTK;
+Keywords=messages;chat;private;

@@ -14,6 +14,8 @@ import system
 from ui import Overlay
 
 HOME = os.path.expanduser("~")
+HOSTED_APPS = {"browser", "calendar", "communications", "documents", "files", "mail", "maps",
+               "messages", "music", "notes", "presentations", "settings", "sheets", "terminal", "weather"}
 MODES = [("search", "search", "Search"), ("apps", "apps", "Applications"), ("files", "folder", "Files"),
          ("clipboard", "copy", "Clipboard"), ("actions", "power", "Actions")]
 
@@ -52,6 +54,23 @@ def app_icon(info, size=34):
         except Exception:  # noqa: BLE001
             pass
     return icons.tile("generic", size)
+
+
+def hosted_app_slug(info):
+    base = system.desktop_base(info)
+    slug = base.removeprefix("bastille-")
+    return slug if base.startswith("bastille-") and slug in HOSTED_APPS else None
+
+
+def hosted_app_missing(info):
+    slug = hosted_app_slug(info)
+    return bool(slug and not os.access(f"/usr/local/bin/bastille-{slug}", os.X_OK))
+
+
+def app_subtitle(info):
+    if hosted_app_missing(info):
+        return "Available in Bastille Apps"
+    return info.get_description() or "Application"
 
 
 def calc(q):
@@ -243,7 +262,7 @@ class Launcher:
 
     def add_app_rows(self, apps):
         for a in apps:
-            self.row(app_icon(a), a.get_display_name(), a.get_description() or "Application",
+            self.row(app_icon(a), a.get_display_name(), app_subtitle(a),
                      lambda a=a: system.launch(a))
 
     def r_search(self, q):
@@ -278,6 +297,11 @@ class Launcher:
             l = Gtk.Label(label=a.get_display_name(), ellipsize=3, max_width_chars=11)
             l.add_css_class("small")
             v.append(l)
+            if hosted_app_missing(a):
+                available = Gtk.Label(label="Get in Store", ellipsize=3, max_width_chars=13)
+                available.add_css_class("dim")
+                available.add_css_class("small")
+                v.append(available)
             b.set_child(v)
             b.connect("clicked", lambda _b, a=a: (self.hide(), system.launch(a)))
             grid.append(b)

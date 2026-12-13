@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=Calendar with day, week, and month views
+Exec=bastille-app-open calendar
+Icon=bastille-calendar
+Terminal=false
+Categories=Office;Calendar;GTK;
+Keywords=calendar;events;appointments;

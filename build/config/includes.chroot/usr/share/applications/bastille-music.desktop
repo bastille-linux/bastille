@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Browse and play your music library
+Exec=bastille-app-open music
+Icon=bastille-music
+Terminal=false
+Categories=Audio;AudioVideo;GTK;
+Keywords=music;audio;player;

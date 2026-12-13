@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Maps
+Comment=Explore maps and saved places
+Exec=bastille-app-open maps
+Icon=bastille-maps
+Terminal=false
+Categories=Network;GTK;
+Keywords=maps;places;location;
