@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, GLib, Gtk
 
 import bdesign as bd
+import i18n
 import system
 from bdesign import Page, Row, badge, bg, button, label, read, select, sh, slider, toggle
 from bset_pages import CONFIG_DIR, logview, pk, swaymsg, write_sway_input
@@ -476,7 +477,7 @@ class UpdatesPage(Page):
         self.add(self.log_box)
 
         self.restart_row = Row("power", "am", "Restart to finish", "The update is installed. Restart so every app uses it.")
-        self.restart_row.append(button("Restart now", lambda: pk("/sbin/reboot"), "pri"))
+        self.restart_row.append(button("Restart now", lambda: system.power("reboot"), "pri"))
         self.restart_card = bd.section("", self.restart_row)
         self.restart_card.set_visible(False)
         self.add(self.restart_card)
@@ -1224,7 +1225,7 @@ class PowerPage(Page):
                          choice(Row("cpu", "bl", "Power profile", "Trade speed against battery life"), profiles, cur,
                                 lambda v: bg(lambda: sh(["powerprofilesctl", "set", v]))))
         row = Row("power", "rd", "Power off or restart", "")
-        row.append(button("Restart", lambda: pk("/sbin/reboot")))
+        row.append(button("Restart", lambda: system.power("reboot")))
         row.append(button("Power off", lambda: pk("/sbin/poweroff"), "dng"))
         self.section("System", row)
 
@@ -1280,12 +1281,22 @@ class NotificationsPage(Page):
 
 class LanguagePage(Page):
     def __init__(self):
-        super().__init__("Language & Region", "Locale, time, clock and calendar format")
+        super().__init__("Language & Region", "System language, time zone, clock and formats")
         self.c = system.state_load("clock.json", {"h24": True, "seconds": False, "weekday": True, "day_first": True})
-        loc = os.environ.get("LANG", "en_US.UTF-8")
+        self.code = i18n.current()
         tz = read("/etc/timezone") or os.path.basename(os.path.realpath("/etc/localtime"))
+        langs = [(n if n == e else f"{n} — {e}", c) for c, n, e, _l in i18n.LANGUAGES]
+        self.note = Row("info", "am", "Restart the session to apply", "")
+        self.note.set_visible(False)
+        self.note.append(button("Log out now", lambda: system.quit_window_manager(), "pri"))
+        self.section("Language",
+                     choice(Row("globe", "bl", "System language",
+                                "Desktop, login screen, dates and number formats"), langs, self.code, self._lang),
+                     self.note,
+                     Row("info", "", "Apps",
+                         "Menus and dialogs of the desktop, launcher and login screen are translated; "
+                         "individual apps keep English labels until they ship translations"))
         self.section("Region",
-                     Row("globe", "bl", "Language", loc),
                      Row("clock", "bl", "Time zone", tz or "UTC"),
                      Row("clock", "", "Time now", sh("date '+%A %-d %B %Y, %H:%M %Z'")))
         self.section("Menu bar clock",
@@ -1304,6 +1315,15 @@ class LanguagePage(Page):
                             self.c.get("units", "metric"), lambda v: self._set("units", v)),
                      choice(Row("cal", "", "Week starts on", "Used by Calendar"), wk,
                             self.c.get("week", "mon"), lambda v: self._set("week", v)))
+
+    def _lang(self, code):
+        if code == self.code:
+            return
+        self.code = code
+        loc = i18n.save(code)                       # this user: applied at next login
+        # Also make it the system default (login screen, TTYs) — polkit-gated, no prompt for the active user.
+        pk("/usr/local/sbin/bastille-set-locale", loc)
+        self.note.set_visible(True)
 
     def _set(self, key, val):
         self.c[key] = val

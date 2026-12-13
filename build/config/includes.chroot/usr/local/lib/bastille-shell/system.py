@@ -220,6 +220,11 @@ def minimize_window(win):
         spawn(["wmctrl", "-ir", str(wid), "-b", "add,hidden"])
 
 
+def power(action):
+    """reboot | poweroff | suspend, through the one helper that works without sudo or /sbin in PATH."""
+    return spawn(["/usr/local/bin/bastille-power", action])
+
+
 def quit_window_manager():
     manager = window_manager()
     if manager == "windowmaker":

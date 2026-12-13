@@ -1793,7 +1793,7 @@ class InstallWindow(Adw.ApplicationWindow):
         if page is self.review_page:
             self._start_install()
         elif page is self.done_page:
-            subprocess.Popen(["/sbin/reboot"] if os.geteuid() == 0 else ["pkexec", "/sbin/reboot"])
+            subprocess.Popen(["/usr/local/bin/bastille-power", "reboot"])
         else:
             self._show(self.idx + 1)
 

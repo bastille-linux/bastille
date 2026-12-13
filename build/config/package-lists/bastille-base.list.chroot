@@ -66,7 +66,6 @@ greetd
 cage
 
 # GPU drivers
-intel-microcode
 firmware-amd-graphics
 firmware-iwlwifi
 firmware-realtek
@@ -191,6 +190,7 @@ fonts-liberation
 adwaita-icon-theme
 librsvg2-common
 fonts-noto-core
+fonts-noto-cjk
 fonts-inter
 fonts-font-awesome
 

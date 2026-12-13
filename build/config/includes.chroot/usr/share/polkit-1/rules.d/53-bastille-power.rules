@@ -1,0 +1,17 @@
+// Restart, Power Off and Sleep from the desktop must work for the person sitting at the machine
+// without a password prompt (there is no polkit agent in the shell, and the account has no sudo).
+// Local + active sessions only: remote or background sessions still need authorisation.
+polkit.addRule(function(action, subject) {
+    if (!(subject.local && subject.active)) return;
+    var id = action.id;
+    if (id === "org.freedesktop.login1.reboot" ||
+        id === "org.freedesktop.login1.reboot-multiple-sessions" ||
+        id === "org.freedesktop.login1.reboot-ignore-inhibit" ||
+        id === "org.freedesktop.login1.power-off" ||
+        id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+        id === "org.freedesktop.login1.power-off-ignore-inhibit" ||
+        id === "org.freedesktop.login1.suspend" ||
+        id === "org.freedesktop.login1.suspend-multiple-sessions") {
+        return polkit.Result.YES;
+    }
+});

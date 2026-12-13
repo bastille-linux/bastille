@@ -49,9 +49,6 @@ message-bg-color: "#060b22"
     item_height = 34
     item_padding = 12
     item_spacing = 8
-    icon_width = 0
-    icon_height = 0
-    item_icon_space = 0
     scrollbar = false
 }
 

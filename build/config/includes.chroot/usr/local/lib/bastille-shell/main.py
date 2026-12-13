@@ -26,6 +26,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import i18n  # noqa: E402
 import system  # noqa: E402
 from bar import Bar, Dock  # noqa: E402
 from center import ControlCenter, NotificationCenter, Toasts  # noqa: E402
@@ -35,6 +36,7 @@ from notifyd import Notifyd  # noqa: E402
 from theme import CSS  # noqa: E402
 
 APP_ID = "org.bastilleos.Shell"
+i18n.apply_to_process()      # dates and sorting follow the user's language
 
 try:    # the shell has no visible stderr: keep tracebacks in ~/.cache/bastille-shell.log
     sys.stderr = open(system.LOG, "a", buffering=1)

@@ -39,6 +39,8 @@ for bin in \
     /usr/local/bin/bastille-setup \
     /usr/local/bin/bastille-launcher \
     /usr/local/bin/bastille-powermenu \
+    /usr/local/bin/bastille-power \
+    /usr/local/bin/bastille-greeter \
     /usr/local/bin/bastille-notes \
     /usr/local/bin/bastille-calendar \
     /usr/local/bin/bastille-weather \
@@ -56,6 +58,7 @@ for sbin in \
     /usr/local/sbin/bastille-set-nft \
     /usr/local/sbin/bastille-set-wg \
     /usr/local/sbin/bastille-set-dns \
+    /usr/local/sbin/bastille-set-locale \
     /usr/local/sbin/bastille-update \
     /usr/local/sbin/bastille-apps \
     /usr/local/sbin/bastille-subsystem-root; do

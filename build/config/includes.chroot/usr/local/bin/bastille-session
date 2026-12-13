@@ -11,8 +11,28 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     fi
 fi
 export XDG_RUNTIME_DIR
-export LANG="${LANG:-C.UTF-8}"
-export LC_ALL="${LC_ALL:-C.UTF-8}"
+
+# ── language: explicit login-screen choice > saved preference > system default ──
+conf="$HOME/.config/bastille/locale.conf"
+case "${BASTILLE_LANG:-}" in [a-z][a-z]) ;; *) BASTILLE_LANG="" ;; esac
+if [ -n "$BASTILLE_LANG" ]; then
+    loc=$(python3 /usr/local/lib/bastille-shell/i18n.py locale "$BASTILLE_LANG" 2>/dev/null)
+    if [ -n "$loc" ]; then
+        mkdir -p "$HOME/.config/bastille" 2>/dev/null
+        printf 'LANGUAGE=%s\nLANG=%s\nLC_ALL=%s\n' "$BASTILLE_LANG" "$loc" "$loc" > "$conf" 2>/dev/null
+    fi
+fi
+saved=$(sed -n 's/^LANG=//p' "$conf" 2>/dev/null | head -n 1)
+case "$saved" in [a-z][a-z]_[A-Z][A-Z].UTF-8) ;; *) saved="" ;; esac
+if [ -z "$saved" ] && [ -r /etc/default/locale ]; then
+    saved=$(sed -n 's/^LANG=//p' /etc/default/locale | head -n 1)
+    case "$saved" in [a-z][a-z]_[A-Z][A-Z].UTF-8) ;; *) saved="" ;; esac
+fi
+if [ -n "$saved" ] && locale -a 2>/dev/null | grep -qix "${saved%.UTF-8}.utf8"; then
+    export LANG="$saved" LC_ALL="$saved" LANGUAGE="${saved%%_*}"
+else
+    export LANG="${LANG:-C.UTF-8}" LC_ALL="${LC_ALL:-C.UTF-8}"
+fi
 export LIBSEAT_LOGLEVEL=debug
 
 wm=$(python3 - <<'PY'

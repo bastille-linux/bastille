@@ -15,6 +15,8 @@ PATHS = {
     "battery": "M3 8h15v8H3zM21 11v2M6 11v2",
     "bolt": "M13 3L6 14h5l-1 7 7-11h-5z",
     "bell": "M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0",
+    "controls": "M8 4h8a3 3 0 010 6H8a3 3 0 010-6zM8 14h8a3 3 0 010 6H8a3 3 0 010-6zM16 5.8a1.2 1.2 0 110 2.4 1.2 1.2 0 010-2.4zM8 15.8a1.2 1.2 0 110 2.4 1.2 1.2 0 010-2.4z",
+    "globe2": "M12 3a9 9 0 100 18 9 9 0 000-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18",
     "sliders": "M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4",
     "sun": "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5",
     "moon": "M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z",
@@ -176,8 +178,6 @@ def squircle(img, size):
     img.set_pixel_size(int(size * 0.80))
     img.set_halign(Gtk.Align.CENTER)
     img.set_valign(Gtk.Align.CENTER)
-    img.set_hexpand(True)
-    img.set_vexpand(True)
     plate.append(img)
     return plate
 

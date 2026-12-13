@@ -353,10 +353,11 @@ def chip(glyph, tone=""):
     box.set_size_request(28, 28)
     box.set_halign(Gtk.Align.CENTER)
     box.set_valign(Gtk.Align.CENTER)
+    box.set_hexpand(False)
     if icons is not None:
         ic = icons.icon(glyph, fg, 15, 1.9)
-        ic.set_hexpand(True)      # a horizontal Box packs at the start; expand so it centres
-        ic.set_vexpand(True)
+        ic.set_halign(Gtk.Align.CENTER)   # centre inside the fixed 28px chip without expanding the row
+        ic.set_valign(Gtk.Align.CENTER)
         box.append(ic)
     return box
 

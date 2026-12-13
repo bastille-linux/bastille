@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1200" width="1920" height="1200">
+  <defs>
+    <radialGradient id="bg" cx="58%" cy="46%" r="75%"><stop offset="0" stop-color="#262626"/><stop offset=".5" stop-color="#0d0d0d"/><stop offset="1" stop-color="#000"/></radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="mane" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a9a9a"/><stop offset=".6" stop-color="#4a4a4a"/><stop offset="1" stop-color="#141414"/></linearGradient>
+    <linearGradient id="neck" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4d4d4"/><stop offset=".5" stop-color="#8e8e8e"/><stop offset="1" stop-color="#262626"/></linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#c9c9c9"/><stop offset="1" stop-color="#8a8a8a"/></linearGradient>
+    <linearGradient id="ear" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8e8e8"/><stop offset="1" stop-color="#6e6e6e"/></linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .08 0"/></filter>
+    <clipPath id="headclip"><path id="headp" d="M905 430 C985 392 1090 430 1160 505 C1205 552 1250 596 1262 628 C1272 655 1262 705 1222 738 C1186 768 1120 770 1070 786 C1020 802 982 830 940 800 C905 775 885 700 880 620 C876 545 880 470 905 430Z"/></clipPath>
+  </defs>
+  <rect width="1920" height="1200" fill="url(#bg)"/>
+  <ellipse cx="1050" cy="640" rx="820" ry="640" fill="url(#halo)"/>
+
+  <!-- long spiky crest / mane sweeping back and down -->
+  <path fill="url(#mane)" d="M930 408 L905 318 L862 372 L828 292 L800 372 L742 318 L748 408 L672 372 L700 462 L612 450 L660 536 L560 548 L628 622 L520 650 L612 712 L498 766 L604 806 L506 886 L618 898 L560 1000 L690 972 L664 1100 L790 1040 L760 1200 L700 1200 L736 900 L800 640 L870 470 Z"/>
+  <path fill="#000" opacity=".35" d="M862 372 L828 292 L800 372 L742 318 L748 408 L700 462 L660 536 L628 622 L612 712 L604 806 L618 898 L690 972 L790 1040 L760 1200 L690 1200 L640 1000 L560 900 L600 760 L560 650 L620 560 L690 440 L760 360Z"/>
+  <!-- neck + chest -->
+  <path fill="url(#neck)" d="M880 540 C860 640 880 760 940 806 C1000 850 1060 880 1060 940 C1060 1040 1040 1120 1060 1200 L740 1200 C760 1080 800 980 800 880 C800 760 830 640 880 540Z"/>
+  <!-- neck spots -->
+  <g fill="#0b0b0b" opacity=".85"><ellipse cx="930" cy="900" rx="30" ry="22" transform="rotate(-20 930 900)"/><ellipse cx="880" cy="990" rx="34" ry="24" transform="rotate(10 880 990)"/><ellipse cx="978" cy="1010" rx="26" ry="20"/><ellipse cx="900" cy="1090" rx="36" ry="24" transform="rotate(-8 900 1090)"/><ellipse cx="1000" cy="1110" rx="26" ry="18"/><ellipse cx="830" cy="850" rx="22" ry="16"/></g>
+  <g transform="translate(1010 700) scale(1.28) translate(-1100 -640)">
+  <!-- ear -->
+  <g transform="translate(26 70) rotate(-8 960 300)">
+    <path fill="url(#ear)" d="M880 330 C868 230 918 160 985 160 C1052 160 1086 232 1070 332 C1060 392 1000 430 950 424 C910 420 884 380 880 330Z"/>
+    <path fill="#0b0b0b" d="M905 330 C898 258 930 206 982 206 C1032 206 1052 262 1042 330 C1034 372 996 398 962 394 C930 390 908 362 905 330Z"/>
+    <path fill="#3b3b3b" d="M925 326 C922 272 944 238 980 240 C1014 242 1024 280 1018 326 C1012 354 990 372 966 368 C944 364 928 348 925 326Z"/>
+  </g>
+  <!-- head -->
+  <use href="#headp" fill="url(#head)"/>
+  <g clip-path="url(#headclip)">
+    <!-- cheek / jaw shadow -->
+    <path fill="#000" opacity=".35" d="M880 620 C900 740 960 800 1040 790 C1100 780 1160 770 1230 740 L1262 760 L1262 900 L880 900Z"/>
+    <path fill="#000" opacity=".22" d="M880 430 L930 430 C900 520 900 640 940 720 C900 700 880 640 880 560Z"/>
+    <!-- dark muzzle mask -->
+    <path fill="#080808" d="M1262 628 C1250 596 1190 540 1130 520 C1100 534 1066 570 1040 620 C1030 660 1060 700 1100 720 C1160 746 1230 744 1262 720Z"/>
+    <!-- forehead stripes -->
+    <g fill="#141414"><path d="M930 452 L958 440 L1000 520 L970 524Z"/><path d="M984 430 L1014 428 L1062 500 L1032 508Z"/><path d="M1040 436 L1068 444 L1114 506 L1086 514Z"/></g>
+    <!-- cheek spots -->
+    <g fill="#161616"><ellipse cx="960" cy="640" rx="20" ry="14" transform="rotate(30 960 640)"/><ellipse cx="1004" cy="690" rx="16" ry="12"/><ellipse cx="950" cy="715" rx="14" ry="10"/><ellipse cx="1000" cy="606" rx="12" ry="9"/></g>
+  </g>
+  <!-- eye -->
+  <path fill="#050505" d="M1038 552 C1062 530 1110 532 1136 556 C1108 570 1066 574 1038 552Z"/>
+  <path fill="#e8e8e8" d="M1062 552 C1078 543 1100 544 1112 554 C1098 561 1078 562 1062 552Z"/>
+  <ellipse cx="1090" cy="552" rx="9" ry="8" fill="#000"/><circle cx="1093" cy="549" r="2.6" fill="#fff"/>
+  <path fill="none" stroke="#050505" stroke-width="7" stroke-linecap="round" d="M1020 536 C1060 508 1118 510 1150 536"/>
+  <!-- nose -->
+  <path fill="#000" d="M1214 606 C1246 596 1276 612 1274 640 C1272 666 1244 676 1220 668 C1204 660 1200 620 1214 606Z"/>
+  <path fill="#6a6a6a" opacity=".75" d="M1224 612 C1244 608 1262 618 1264 630 C1250 624 1236 622 1224 622Z"/>
+  <!-- mouth line, lip & whisker dots -->
+  <path fill="none" stroke="#050505" stroke-width="8" stroke-linecap="round" d="M1196 700 C1170 730 1120 746 1060 744 C1040 744 1024 748 1010 760"/>
+  <path fill="#e9e9e9" d="M1160 724 L1170 744 L1178 722Z M1128 736 L1136 756 L1146 734Z"/>
+  <g fill="#222"><circle cx="1180" cy="660" r="4.5"/><circle cx="1158" cy="672" r="4.5"/><circle cx="1182" cy="684" r="4.5"/><circle cx="1140" cy="690" r="4.5"/></g>
+  <!-- rim light -->
+  <path fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round" d="M910 436 C990 398 1090 432 1156 504 C1190 540 1230 580 1250 612"/>
+  </g>
+  <rect width="1920" height="1200" filter="url(#grain)"/>
+</svg>

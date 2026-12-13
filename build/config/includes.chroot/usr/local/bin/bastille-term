@@ -1,16 +1,14 @@
 #!/bin/sh
-# Launch the Bastille terminal; fall back to foot when it fails to start OR
-# exits within a few seconds without showing a window (a crash, a missing
-# driver, or a stuck earlier instance that swallows the request).
+# Launch the Bastille terminal; fall back to foot only when it fails to start.
+# A successful single-instance activation can exit immediately after handing
+# the request to an already-running window, so elapsed time is not a failure.
 # Output is kept in ~/.cache/bastille-terminal.log for debugging.
 LOG="${XDG_CACHE_HOME:-$HOME/.cache}/bastille-terminal.log"
 mkdir -p "$(dirname "$LOG")" 2>/dev/null
-start=$(date +%s)
 bastille-terminal "$@" >>"$LOG" 2>&1
 rc=$?
-now=$(date +%s)
-if [ "$rc" -eq 0 ] && [ $((now - start)) -ge 3 ]; then
+if [ "$rc" -eq 0 ]; then
     exit 0
 fi
-echo "$(date +%T) bastille-terminal exited rc=$rc after $((now - start))s, opening foot" >>"$LOG"
+echo "$(date +%T) bastille-terminal failed rc=$rc, opening foot" >>"$LOG"
 exec foot
