@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.request
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
@@ -245,9 +246,110 @@ def app_badge(app_id, size, metadata=None):
     if nat is not None:
         return nat
     c = metadata or BY_ID.get(app_id)
-    if c:
-        return icons.badge(c[5], c[6][0], c[6][1], size)
-    return icons.badge("apps", "#8d9096", "#4a4d52", size)
+    fallback = (icons.badge(c[5], c[6][0], c[6][1], size) if c else
+                icons.badge("apps", "#8d9096", "#4a4d52", size))
+    # AppStream only has icons for apps already installed locally. Fetch the
+    # publisher's icon from Flathub in the background so Store cards show the
+    # app's own artwork before installation too.
+    return flathub_badge(app_id, size, fallback)
+
+
+_ICON_PENDING = set()
+_ICON_WAITERS = {}
+_ICON_CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
+                               "bastille-store", "icons")
+
+
+def _appstream_icon_url(payload):
+    if not isinstance(payload, dict):
+        return ""
+    icons_data = payload.get("icons", [])
+    candidates = []
+    if isinstance(payload.get("icon"), str):
+        candidates.append(payload["icon"])
+    elif isinstance(payload.get("icon"), dict):
+        candidates.append(payload["icon"].get("url", ""))
+    if isinstance(icons_data, list):
+        for item in icons_data:
+            if isinstance(item, dict):
+                candidates.append(item.get("url", ""))
+    for url in candidates:
+        if isinstance(url, str) and url.startswith("https://"):
+            return url
+    return ""
+
+
+def flathub_badge(app_id, size, fallback):
+    import hashlib
+    from gi.repository import GdkPixbuf
+
+    box = Gtk.Box()
+    box.set_size_request(size, size)
+    box.set_halign(Gtk.Align.CENTER)
+    box.set_valign(Gtk.Align.CENTER)
+    box.append(fallback)
+    if not valid_app_id(app_id):
+        return box
+
+    key = hashlib.sha256(app_id.encode("utf-8")).hexdigest()
+    os.makedirs(_ICON_CACHE_DIR, exist_ok=True)
+    cache_path = os.path.join(_ICON_CACHE_DIR, key + ".img")
+
+    def install_icon(target, placeholder, image_data, icon_size):
+        try:
+            loader = GdkPixbuf.PixbufLoader.new()
+            loader.write(image_data)
+            loader.close()
+            pixbuf = loader.get_pixbuf()
+            if pixbuf is None:
+                return False
+            image = Gtk.Image.new_from_pixbuf(pixbuf)
+            target.remove(placeholder)
+            target.append(icons.squircle(image, icon_size))
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
+    try:
+        with open(cache_path, "rb") as cached:
+            GLib.idle_add(install_icon, box, fallback, cached.read(), size)
+        return box
+    except OSError:
+        pass
+
+    if app_id in _ICON_PENDING:
+        _ICON_WAITERS.setdefault(app_id, []).append((box, fallback, size))
+        return box
+    _ICON_PENDING.add(app_id)
+    _ICON_WAITERS[app_id] = [(box, fallback, size)]
+
+    def fetch():
+        data = None
+        try:
+            request = urllib.request.Request(
+                "https://flathub.org/api/v2/appstream/" + app_id,
+                headers={"User-Agent": "Bastille-App-Store/1.0"})
+            with urllib.request.urlopen(request, timeout=8) as response:
+                icon_url = _appstream_icon_url(json.loads(response.read().decode("utf-8")))
+            if icon_url:
+                icon_request = urllib.request.Request(icon_url, headers={"User-Agent": "Bastille-App-Store/1.0"})
+                with urllib.request.urlopen(icon_request, timeout=8) as response:
+                    data = response.read(2_000_000)
+                if data:
+                    with open(cache_path + ".tmp", "wb") as cached:
+                        cached.write(data)
+                    os.replace(cache_path + ".tmp", cache_path)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            _ICON_PENDING.discard(app_id)
+            waiters = _ICON_WAITERS.pop(app_id, [])
+        if data:
+            for target, placeholder, icon_size in waiters:
+                GLib.idle_add(install_icon, target, placeholder, data, icon_size)
+
+    threading.Thread(target=fetch, daemon=True).start()
+    return box
 
 
 def valid_app_id(app_id):

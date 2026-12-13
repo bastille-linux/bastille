@@ -617,8 +617,12 @@ class HardwarePage(Page):
 
     PROFILES = [
         ("thinkpad", "Lenovo / IBM ThinkPad", "Recommended", "Includes the T530-era Intel graphics, Wi-Fi, TrackPoint, ACPI, audio, webcam, and battery support; fingerprint readers remain best-effort.", "gn"),
+        ("dell", "Dell laptop or desktop", "Best effort", "Standard Intel/AMD PC profile with conservative firmware and power defaults.", "bl"),
+        ("hp", "HP laptop or desktop", "Best effort", "Standard Intel/AMD PC profile; wireless and suspend support depend on the exact model.", "bl"),
+        ("framework", "Framework laptop", "Best effort", "Modern UEFI laptop profile. Expansion cards and fingerprint hardware may need extra setup.", "gn"),
         ("windows-uefi", "Modern Windows / UEFI laptop", "Best effort", "For ordinary Intel/AMD laptops sold with Windows.", "bl"),
         ("intel-mac", "Intel MacBook", "Experimental", "Intel Macs only. T2 Macs and Apple Silicon are not supported yet.", "am"),
+        ("amd-desktop", "AMD desktop or workstation", "Best effort", "Generic AMD UEFI profile for desktops and workstations.", "pu"),
         ("generic", "Other / unknown hardware", "Best effort", "Conservative generic settings; hardware-specific tuning stays disabled.", "pu"),
     ]
 
@@ -634,10 +638,14 @@ class HardwarePage(Page):
                 self.group = radio
             else:
                 radio.set_group(self.group)
-            row = Row(name, desc, tone, "chip", [badge(badge_text, "ok" if key == "thinkpad" else "warn"), radio])
+            check = Gtk.Image.new_from_icon_name("emblem-ok-symbolic")
+            check.add_css_class("success")
+            check.set_tooltip_text("Selected hardware profile")
+            check.set_visible(False)
+            row = Row(name, desc, tone, "chip", [badge(badge_text, "ok" if key == "thinkpad" else "warn"), check, radio])
             row.on_click(lambda r=radio: r.set_active(True))
             radio.connect("toggled", lambda r, k=key: self._pick(k) if r.get_active() else None)
-            self.radios[key] = (radio, row)
+            self.radios[key] = (radio, row, check)
             self.card.append(row)
         self.detected = label("", "row-desc", wrap=True)
         self.add(Card(Row("Detection", "Bastille uses the firmware vendor and product name only to suggest a profile.", "bl", "info"), self.detected))
@@ -645,8 +653,9 @@ class HardwarePage(Page):
 
     def _pick(self, key):
         self.st.hardware_profile = key
-        for k, (radio, row) in self.radios.items():
+        for k, (radio, row, check) in self.radios.items():
             (row.add_css_class if k == key else row.remove_css_class)("selected")
+            check.set_visible(k == key)
             if radio.get_active() != (k == key):
                 radio.set_active(k == key)
         self.wiz.hint_override = "Hardware profile: " + dict((k, n) for k, n, *_ in self.PROFILES)[key]
@@ -668,6 +677,9 @@ class HardwarePage(Page):
         self._suggested = True
         probe = " ".join((vendor, product, version)).lower()
         suggested = ("thinkpad" if "thinkpad" in probe or "ibm" in probe
+                     else "dell" if "dell" in probe
+                     else "hp" if "hewlett" in probe or " hp " in f" {probe} "
+                     else "framework" if "framework" in probe
                      else "intel-mac" if "apple" in probe
                      else "windows-uefi" if probe.strip() else "generic")
         self._pick(suggested)

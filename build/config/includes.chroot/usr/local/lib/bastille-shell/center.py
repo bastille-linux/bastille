@@ -374,7 +374,7 @@ class Gallery:
         self.query = ""
         panel = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         panel.add_css_class("gallery")
-        panel.set_size_request(820, 540)
+        panel.set_size_request(1000, 560)
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         side.set_size_request(210, -1)
         side.set_margin_top(18)
@@ -510,7 +510,7 @@ class ControlCenter:
         self._tok = 0
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.panel.add_css_class("cc")
-        self.panel.set_size_request(350, -1)
+        self.panel.set_size_request(380, -1)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, transition_duration=240,
                                interpolate_size=True, hhomogeneous=True, vhomogeneous=False)
         self.boxes = {}
@@ -714,7 +714,7 @@ class ControlCenter:
             self.scan_wifi()
         else:
             self.message(self.wifi_list, "Wi‑Fi is turned off.")
-        link = pill("More network settings…", on_click=lambda: (self.hide(), system.spawn(["bastille-settings"])))
+        link = pill("More network settings…", on_click=lambda: (self.hide(), system.spawn(["bastille-settings", "--page", "network"])))
         link.set_halign(Gtk.Align.CENTER)
         box.append(link)
 

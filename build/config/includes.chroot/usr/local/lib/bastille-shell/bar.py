@@ -72,15 +72,14 @@ class Bar:
         self.vpn.set_margin_end(6)
         box.append(self.vpn)
         self.vpn.set_visible(False)
-        # Give Wi-Fi a direct Bastille control instead of routing users to a
-        # terminal-based network utility. The page uses NetworkManager through
-        # the shell's own quick controls.
+        # This is a shortcut into the Network page inside Settings. Quick
+        # connection controls remain grouped in the Control Center.
         self.wifi_btn = Gtk.Button()
         self.wifi_btn.add_css_class("barbtn")
         self.wifi_icon = icons.icon("x", "#f4f6f5", 15)
         self.wifi_btn.set_child(self.wifi_icon)
         self.wifi_btn.set_tooltip_text("Network settings")
-        self.wifi_btn.connect("clicked", lambda *_: shell.show_control("wifi"))
+        self.wifi_btn.connect("clicked", lambda *_: system.spawn(["bastille-settings", "--page", "network"]))
         box.append(self.wifi_btn)
 
         # Battery and the control-centre sliders stay grouped in one control.
@@ -328,7 +327,13 @@ class Dock:
         btn.set_tooltip_text(name)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, halign=Gtk.Align.CENTER)
         if kind:
-            col.append(icons.tile(kind, 48))
+            app_id = system.desktop_base(info) if info else ""
+            if kind == "settings" and info:
+                # The settings app has an installed desktop icon; use its own
+                # artwork so the pinned dock entry matches the rest of the apps.
+                col.append(self._icon(info, app_id or "preferences-system"))
+            else:
+                col.append(icons.tile(kind, 48))
         else:
             app_id = system.desktop_base(info) if info else ""
             col.append(self._icon(info, app_id or "application-x-executable"))
@@ -437,6 +442,9 @@ class Dock:
         for did, kind, info, wins in pinned:
             btn, dot = self._button(info, info.get_display_name(), did, wins, True, kind)
             self._dots[did] = dot
+        # Keep Trash beside the final pinned app (normally Settings); running
+        # window indicators live in their own section after the launcher.
+        self._button(None, "Trash", "", [], False, "trash", lambda: system.open_path("trash:///"))
         # Keep the application launcher readily available after pinned apps.
         self._separator()
         self._button(None, "Apps", "", [], False, "launcher")
@@ -458,5 +466,3 @@ class Dock:
             gesture.connect("pressed", lambda _g, _n, _x, _y, b=btn, w=win, nm=name:
                             self._context(b, w.get("_did", ""), nm, [w], w.get("_did") in self.pins))
             btn.add_controller(gesture)
-        self._separator()
-        self._button(None, "Trash", "", [], False, "trash", lambda: system.open_path("trash:///"))

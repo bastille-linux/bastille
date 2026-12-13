@@ -10,40 +10,41 @@ gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gtk
 
 CSS = """
-@define-color window_bg_color #111513;
-@define-color window_fg_color #f4f6f5;
+@define-color window_bg_color #0b0b0b;
+@define-color window_fg_color #f0efec;
 @define-color view_bg_color transparent;
-@define-color view_fg_color #f4f6f5;
+@define-color view_fg_color #f0efec;
 @define-color headerbar_bg_color transparent;
-@define-color headerbar_fg_color #f4f6f5;
+@define-color headerbar_fg_color #f0efec;
 @define-color card_bg_color rgba(255,255,255,0.07);
-@define-color card_fg_color #f4f6f5;
+@define-color card_fg_color #f0efec;
 @define-color popover_bg_color #1d2421;
 @define-color dialog_bg_color #1d2421;
 @define-color accent_bg_color #2a78d6;
 @define-color accent_fg_color #ffffff;
 @define-color accent_color #6fb0ff;
-:root { --accent-bg-color: #2a78d6; --accent-color: #6fb0ff; --window-bg-color: #111513;
+:root { --accent-bg-color: #2a78d6; --accent-color: #6fb0ff; --window-bg-color: #0b0b0b;
         --card-bg-color: rgba(255,255,255,0.07); --view-bg-color: transparent; }
 
-window.bapp, window.bapp.background {
-    background: linear-gradient(165deg, #1b2320 0%, #0f1311 100%); color: #f4f6f5; }
-.bapp label { color: #f4f6f5; }
-.bapp .dim, .bapp .dim-label, .bapp .subtitle { color: rgba(244,246,245,0.58); }
+window.bapp, window.bapp.background { background: #0b0b0b; color: #f0efec; }
+.bapp label { color: #f0efec; }
+.bapp .dim, .bapp .dim-label, .bapp .subtitle { color: #898781; }
+.bapp headerbar { background: #151515; border-bottom: 1px solid rgba(255,255,255,0.10);
+                 box-shadow: none; min-height: 40px; }
 
 /* sidebar */
-.bsidebar { background: rgba(255,255,255,0.045); border-right: 1px solid rgba(255,255,255,0.07); }
+.bsidebar { background: #151515; border-right: 1px solid rgba(255,255,255,0.10); }
 .bsidebar list, .bsidebar listview { background: transparent; }
 .bsidebar row { border-radius: 9px; margin: 1px 8px; padding: 0; min-height: 0; background: transparent;
                 transition: background 120ms ease; }
 .bapp .bsidebar row.activatable:hover { background: rgba(255,255,255,0.07); }
 .bapp .bsidebar row.activatable:selected, .bapp .bsidebar row.activatable:selected:hover,
-.bapp .bsidebar row:selected { background: #2a78d6; }
+.bapp .bsidebar row:selected { background: rgba(42,120,214,0.18); }
 .bapp .bsidebar row:selected label { color: #ffffff; }
-.bsection { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: rgba(244,246,245,0.45);
+.bsection { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: #898781;
             margin: 14px 18px 4px 18px; }
-.bsidebar searchentry, .bsidebar entry { background: rgba(255,255,255,0.09); border-radius: 9px; border: none;
-                                          box-shadow: none; color: #f4f6f5; min-height: 30px; }
+.bsidebar searchentry, .bsidebar entry { background: #1a1a19; border-radius: 6px; border: 1px solid rgba(255,255,255,0.10);
+                                          box-shadow: none; color: #f0efec; min-height: 30px; }
 .usercard { padding: 10px 14px 6px 14px; }
 .pagetitle { font-size: 22px; font-weight: 700; }
 .bcontent { background: transparent; }
@@ -62,7 +63,7 @@ window.bapp, window.bapp.background {
 
 /* grouped cards (libadwaita preferences groups, boxed lists) */
 .bapp list.boxed-list, .bapp .boxed-list, .bapp list.card {
-    background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px;
+    background: #151515; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px;
     box-shadow: none; }
 .bapp list.boxed-list > row, .bapp .boxed-list > row { background: transparent; }
 .bapp list.boxed-list > row:not(:last-child) { border-bottom: 1px solid rgba(255,255,255,0.07); }
@@ -70,8 +71,14 @@ window.bapp, window.bapp.background {
 .bapp preferencesgroup > box > label.heading, .bapp .title-4 { font-weight: 700; }
 .bapp scrolledwindow, .bapp viewport { background: transparent; }
 .bapp stack, .bapp scrolledwindow > viewport { background: transparent; }
-.bapp textview, .bapp textview text { background: rgba(0,0,0,0.25); color: #f4f6f5; border-radius: 10px; }
-.bapp entry, .bapp spinbutton, .bapp row entry { background: rgba(255,255,255,0.09); color: #f4f6f5;
+.bapp .b2-files-grid { background: transparent; padding: 8px; }
+.bapp .b2-files-grid flowboxchild { background: transparent; border-radius: 8px; padding: 2px; }
+.bapp .b2-files-grid flowboxchild:selected { background: rgba(42,120,214,0.22); }
+.bapp .b2-file-tile { border-radius: 8px; padding: 6px; }
+.bapp .b2-files-grid flowboxchild:hover .b2-file-tile { background: rgba(255,255,255,0.06); }
+.bapp .b2-file-name { font-size: 11px; }
+.bapp textview, .bapp textview text { background: rgba(0,0,0,0.25); color: #f0efec; border-radius: 10px; }
+.bapp entry, .bapp spinbutton, .bapp row entry { background: rgba(255,255,255,0.09); color: #f0efec;
                                                   border-radius: 9px; border: 1px solid rgba(255,255,255,0.10);
                                                   box-shadow: none; }
 .bapp button { border-radius: 9px; background-image: none; box-shadow: none; transition: background 120ms ease; }
@@ -101,7 +108,7 @@ window.bapp, window.bapp.background {
 .getbtn { background: rgba(42,120,214,0.22); color: #6fb0ff; border-radius: 15px; padding: 2px 16px;
           font-weight: 700; border: none; min-height: 26px; }
 .getbtn:hover { background: rgba(42,120,214,0.4); }
-.getbtn.open { background: rgba(255,255,255,0.12); color: #f4f6f5; }
+.getbtn.open { background: rgba(255,255,255,0.12); color: #f0efec; }
 .hero { border-radius: 22px; padding: 22px; }
 .hero .getbtn { background: rgba(255,255,255,0.92); color: #123a78; }
 .hero .getbtn:hover { background: #ffffff; }
