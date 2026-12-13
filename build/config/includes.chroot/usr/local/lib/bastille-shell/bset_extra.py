@@ -18,7 +18,9 @@ import time
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, GLib, Gtk
+gi.require_version('Gdk', '4.0')
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 import bdesign as bd
 import i18n
@@ -1037,22 +1039,22 @@ class AppearancePage(Page):
         self.section("Windows", g1, g2, g3,
                      smart)
 
-        # Wallpaper
-        walls = sorted(set(sum([[os.path.join(d, f) for f in os.listdir(d)
-                                 if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
-                                for d in ("/usr/share/backgrounds/bastille", os.path.expanduser("~/Pictures"),
-                                          os.path.expanduser("~/.local/share/backgrounds")) if os.path.isdir(d)], [])))
+        # Wallpaper — a thumbnail gallery that applies on click (no file-picker portal needed)
+        walls = self._wall_list()
         self.walls = walls
         r5 = Row("display", "bl", "Wallpaper", self.p["wallpaper"] or "Bastille default")
         self.wall_row = r5
         self.wall_pick = None
-        if walls:
-            names = [os.path.basename(w) for w in walls]
-            self.wall_pick = select(names, walls.index(self.p["wallpaper"]) if self.p["wallpaper"] in walls else 0,
-                                    lambda i: self._wall(walls[i]) if not self._syncing else None)
-            r5.append(self.wall_pick)
         r5.append(button("Choose file…", self._choose_wall))
         self.section("Wallpaper", r5)
+        self.wall_flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                                     max_children_per_line=4, min_children_per_line=2,
+                                     column_spacing=10, row_spacing=10, valign=Gtk.Align.START)
+        self.wall_btns = {}
+        for w in walls:
+            self.wall_flow.append(self._wall_thumb(w))
+        self.add(self.wall_flow)
+        self._mark_wall()
 
         # Shell
         restart = Row("refresh", "", "Restart shell", "Reloads the menu bar and dock (needed after editing the shell style)")
@@ -1116,9 +1118,8 @@ class AppearancePage(Page):
             self.gaps_outer_slider.set_value(int(self.p["gaps_outer"]))
             self.border_slider.set_value(int(self.p["border"]))
             self.smart_toggle.set_active(bool(self.p.get("smart", True)))
-            self.wall_row.set_desc(self.p["wallpaper"] or "Bastille default")
-            if self.wall_pick and self.p["wallpaper"] in self.walls:
-                self.wall_pick.set_selected(self.walls.index(self.p["wallpaper"]))
+            self.wall_row.set_desc(os.path.basename(self.p["wallpaper"]) if self.p["wallpaper"] else "Bastille default")
+            self._mark_wall()
         finally:
             self._syncing = False
 
@@ -1144,20 +1145,59 @@ class AppearancePage(Page):
             GLib.source_remove(self._t)
         self._t = GLib.timeout_add(350, lambda: (self._save_fragment(), setattr(self, "_t", None), False)[2])
 
+    @staticmethod
+    def _wall_list():
+        dirs = ("/usr/share/backgrounds/bastille", os.path.expanduser("~/Pictures"),
+                os.path.expanduser("~/.local/share/backgrounds"))
+        out = []
+        for d in dirs:
+            if os.path.isdir(d):
+                out += sorted(os.path.join(d, f) for f in os.listdir(d)
+                              if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp")))
+        # Bastille's own first (default.jpg leads), then the user's pictures; cap the gallery for low-RAM machines
+        out.sort(key=lambda p: (not p.startswith("/usr/share"), not p.endswith("default.jpg"), p))
+        return out[:24]
+
+    def _wall_thumb(self, path):
+        btn = Gtk.Button()
+        btn.add_css_class("b2-btn")
+        btn.set_tooltip_text(os.path.basename(path))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        try:    # small decoded thumbnail, not the full 1920×1200 image (keeps memory low)
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 168, 105, True)
+            pic = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(pb))
+            pic.set_size_request(168, 105)
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            pic.set_overflow(Gtk.Overflow.HIDDEN)
+            box.append(pic)
+        except Exception:  # noqa: BLE001
+            box.append(Gtk.Label(label="?"))
+        name = os.path.splitext(os.path.basename(path))[0].replace("-", " ").replace("_", " ").title()
+        box.append(Gtk.Label(label=name))
+        btn.set_child(box)
+        btn.connect("clicked", lambda *_: self._wall(path))
+        self.wall_btns[path] = btn
+        return btn
+
+    def _mark_wall(self):
+        cur = self.p.get("wallpaper") or "/usr/share/backgrounds/bastille/default.jpg"
+        for path, b in self.wall_btns.items():
+            (b.add_css_class if path == cur else b.remove_css_class)("pri")
+
     def _wall(self, path):
         if self._syncing:
             return
         self.p["wallpaper"] = path
-        self.wall_row.set_desc(path)
+        self.wall_row.set_desc(os.path.basename(path))
+        self._mark_wall()
         self._save_fragment()
 
     def _choose_wall(self):
         dlg = Gtk.FileDialog()
         f = Gtk.FileFilter()
         f.set_name("Images")
-        f.add_mime_type("image/jpeg")
-        f.add_mime_type("image/png")
-        f.add_mime_type("image/webp")
+        for m in ("image/jpeg", "image/png", "image/webp"):
+            f.add_mime_type(m)
         store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(f)
         dlg.set_filters(store)
@@ -1165,11 +1205,30 @@ class AppearancePage(Page):
         def done(d, res):
             try:
                 gf = d.open_finish(res)
-            except GLib.Error:
+            except GLib.Error as e:
+                if "ismissed" not in str(e) and "ancel" not in str(e):   # a real failure (e.g. no portal)
+                    self._wall_path_dialog()
                 return
             if gf:
                 self._wall(gf.get_path())
         dlg.open(self.get_root(), None, done)
+
+    def _wall_path_dialog(self):
+        """Fallback when the system file picker is unavailable: type or paste a path."""
+        dlg = Adw.MessageDialog.new(self.get_root(), "Choose a wallpaper",
+                                    "The file picker isn’t available. Enter the path of a JPEG, PNG or WebP image.")
+        entry = Gtk.Entry(placeholder_text="~/Pictures/photo.jpg")
+        dlg.set_extra_child(entry)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("ok", "Use image")
+        dlg.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+
+        def resp(d, r):
+            path = os.path.expanduser(entry.get_text().strip())
+            if r == "ok" and os.path.isfile(path):
+                self._wall(path)
+        dlg.connect("response", resp)
+        dlg.present()
 
 
 # ── Power ─────────────────────────────────────────────────────────────────────

@@ -161,15 +161,12 @@ class Overlay:
         self.panel.remove_css_class("closing")
         self.panel.remove_css_class("popin")
         self.win.present()
-        self.panel.add_css_class("popin")
 
     def hide(self):
-        if not self.win.get_visible() or self._closing:
-            return
-        self._closing = True
-        self.panel.add_css_class("closing")
-        tok = self._tok
-        GLib.timeout_add(CLOSE_MS, self._finish, tok)
+        # No fade-out: animating a translucent layer is the most expensive thing the shell used to do
+        # on software-rendered machines. Closing is instant.
+        if self.win.get_visible():
+            self.hide_now()
 
     def hide_now(self):
         self._tok += 1

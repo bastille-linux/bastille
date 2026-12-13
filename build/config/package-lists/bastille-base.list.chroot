@@ -136,6 +136,8 @@ flatpak
 bluez
 libspa-0.2-bluetooth
 xdg-desktop-portal
+xdg-desktop-portal-gtk
+playerctl
 
 # Utilities
 bash

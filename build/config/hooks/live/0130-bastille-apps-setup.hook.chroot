@@ -60,10 +60,13 @@ for sbin in \
     /usr/local/sbin/bastille-set-dns \
     /usr/local/sbin/bastille-set-locale \
     /usr/local/sbin/bastille-update \
-    /usr/local/sbin/bastille-apps \
     /usr/local/sbin/bastille-subsystem-root; do
     [ -f "$sbin" ] && chmod 700 "$sbin" && chown root:root "$sbin"
 done
+
+# bastille-apps: `list` is read-only and is run by the App Store as the normal user. install/update/remove
+# still need root (they write under /usr/local) and go through pkexec, so 755 is safe.
+[ -f /usr/local/sbin/bastille-apps ] && chmod 755 /usr/local/sbin/bastille-apps && chown root:root /usr/local/sbin/bastille-apps
 
 # ── Bastille config dir ────────────────────────────────────────────────────────
 install -d -m 755 /etc/bastille
