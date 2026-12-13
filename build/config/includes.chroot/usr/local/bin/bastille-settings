@@ -1567,7 +1567,10 @@ class BastilleSettings(Adw.ApplicationWindow):
         outer.append(root)
         self.set_content(outer)
 
-        first = self._rows.get("Security & Privacy")
+        requested = getattr(app, "requested_page", "")
+        initial = {"network": "Wi-Fi & Network", "wifi": "Wi-Fi & Network",
+                   "appearance": "Appearance", "security": "Security & Privacy"}.get(requested.lower())
+        first = self._rows.get(initial) or self._rows.get("Security & Privacy")
         if first:
             self.nav.select_row(first)
 
@@ -1626,4 +1629,7 @@ class BastilleSettingsApp(Adw.Application):
 
 if __name__ == "__main__":
     app = BastilleSettingsApp()
-    sys.exit(app.run(sys.argv))
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "--page":
+        app.requested_page = args[1]
+    sys.exit(app.run([sys.argv[0]]))

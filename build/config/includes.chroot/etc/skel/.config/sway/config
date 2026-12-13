@@ -137,6 +137,10 @@ bindsym Print                 exec grim -g "$(slurp)" - | wl-copy
 bindswitch lid:on exec $locker
 
 # ── Floating rules ────────────────────────────────────────────────────────────
+# Ordinary desktop clients and installed apps open as windows. Shell layer
+# surfaces are managed separately and do not match these application IDs.
+for_window [app_id=".+"] floating enable, resize set 1000 680, move position center
+for_window [class=".+"] floating enable, resize set 1000 680, move position center
 for_window [app_id="bastille-settings"]     floating enable, resize set 900 620
 for_window [app_id="org.bastilleos.Settings"] floating enable, resize set 980 660
 for_window [app_id="org.bastilleos.Store"]    floating enable, resize set 1040 700

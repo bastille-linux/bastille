@@ -110,6 +110,21 @@ HARDWARE_PROFILES = {
         "support": "recommended",
         "notes": "Best-supported laptop family. The photographed T530 is supported with Intel graphics, Intel Wi-Fi firmware, TrackPoint/touchpad input, ACPI hotkeys, suspend-safe defaults, audio, webcam, and battery power management. Fingerprint readers remain best-effort.",
     },
+    "dell": {
+        "name": "Dell laptop or desktop",
+        "support": "best-effort",
+        "notes": "Generic Intel/AMD PC settings for Dell systems. Wireless, suspend, and firmware support depend on the exact model.",
+    },
+    "hp": {
+        "name": "HP laptop or desktop",
+        "support": "best-effort",
+        "notes": "Generic Intel/AMD PC settings for HP systems. Wireless, suspend, and firmware support depend on the exact model.",
+    },
+    "framework": {
+        "name": "Framework laptop",
+        "support": "best-effort",
+        "notes": "Modern UEFI laptop defaults. Expansion cards and fingerprint hardware may need additional setup.",
+    },
     "windows-uefi": {
         "name": "Modern Windows / UEFI laptop",
         "support": "best-effort",
@@ -119,6 +134,11 @@ HARDWARE_PROFILES = {
         "name": "Intel MacBook",
         "support": "experimental",
         "notes": "Experimental profile for Intel Macs; T2 Macs and Apple Silicon are not supported yet.",
+    },
+    "amd-desktop": {
+        "name": "AMD desktop or workstation",
+        "support": "best-effort",
+        "notes": "Generic AMD UEFI settings for desktop and workstation systems.",
     },
     "generic": {
         "name": "Other / unknown hardware",
