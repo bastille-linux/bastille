@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Comment=Private encrypted notes
+Exec=bastille-app-open notes
+Icon=bastille-notes
+Terminal=false
+Categories=Office;GTK;
+Keywords=notes;writing;markdown;

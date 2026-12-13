@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sheets
+Comment=Create and edit spreadsheets
+Exec=bastille-app-open sheets
+Icon=bastille-sheets
+Terminal=false
+Categories=Office;Spreadsheet;GTK;
+Keywords=sheets;spreadsheets;calc;

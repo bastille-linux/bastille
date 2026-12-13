@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mail
+Comment=Private email client
+Exec=bastille-app-open mail
+Icon=bastille-mail
+Terminal=false
+Categories=Network;Email;GTK;
+Keywords=mail;email;inbox;
