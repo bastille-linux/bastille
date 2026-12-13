@@ -769,8 +769,11 @@ class Store(Adw.ApplicationWindow):
             p = subprocess.run(["/usr/local/sbin/bastille-apps", "list", "--json"],
                                capture_output=True, text=True, timeout=45)
             rows = json.loads(p.stdout) if p.returncode == 0 else False
-        except Exception:  # noqa: BLE001
+            self.bl_err = "" if rows is not False else (p.stderr or p.stdout).strip().splitlines()[-1:] or ["unknown error"]
+            self.bl_err = self.bl_err if isinstance(self.bl_err, str) else self.bl_err[0]
+        except Exception as e:  # noqa: BLE001
             rows = False
+            self.bl_err = str(e)
         GLib.idle_add(self.render_bastille, rows)
 
     def render_bastille(self, rows):
@@ -781,8 +784,8 @@ class Store(Adw.ApplicationWindow):
             self.bl_box.append(Adw.StatusPage(icon_name="view-refresh-symbolic", title="Loading Bastille apps…"))
             return False
         if rows is False:
-            sp = Adw.StatusPage(icon_name="network-offline-symbolic", title="Couldn’t reach bastille-linux/apps",
-                                description="Check your internet connection and try again.")
+            sp = Adw.StatusPage(icon_name="network-offline-symbolic", title="Couldn’t load the Bastille apps list",
+                                description=(getattr(self, "bl_err", "") or "Check your internet connection and try again."))
             retry = Gtk.Button(label="Try Again", halign=Gtk.Align.CENTER)
             retry.add_css_class("pill")
             retry.connect("clicked", lambda *_: (self.render_bastille(None),

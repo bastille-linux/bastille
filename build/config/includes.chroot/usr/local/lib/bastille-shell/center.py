@@ -1,7 +1,5 @@
 """Notification Center (+ widgets, Edit Widgets), toasts, Control Center (+ Wi-Fi, Bluetooth, Edit Controls)."""
 
-import math
-import shutil
 import threading
 import time
 
@@ -12,194 +10,11 @@ from gi.repository import GLib, Gtk, Gtk4LayerShell as LS
 
 import icons
 import system
+from i18n import t
 from ui import Overlay, button, clear_children, lab, layer_window, pill
 
 
-# ── widgets ───────────────────────────────────────────────────────────────────
-
-WIDGETS = {   # kind -> (title, category, size)
-    "clock": ("Clock", "Clock", "s"), "calendar": ("Calendar", "Calendar", "m"),
-    "date": ("Date", "Calendar", "s"), "battery": ("Battery", "System", "s"),
-    "system": ("System", "System", "s"), "storage": ("Storage", "System", "s"),
-    "network": ("Network", "System", "s"), "note": ("Quick Note", "Notes", "m"),
-}
-CATEGORIES = ["Suggestions", "Clock", "Calendar", "System", "Notes"]
-DEFAULT_WIDGETS = ["calendar", "clock", "system"]
-
-
-def analog_clock(size=110):
-    area = Gtk.DrawingArea()
-    area.set_content_width(size)
-    area.set_content_height(size)
-
-    def draw(_a, cr, w, h):
-        cx, cy, r = w / 2, h / 2, min(w, h) / 2 - 4
-        cr.set_source_rgba(0.12, 0.14, 0.13, 0.92)
-        cr.arc(cx, cy, r, 0, 2 * math.pi)
-        cr.fill()
-        cr.set_source_rgba(1, 1, 1, 0.25)
-        cr.set_line_width(1)
-        cr.arc(cx, cy, r, 0, 2 * math.pi)
-        cr.stroke()
-        cr.set_source_rgba(1, 1, 1, 0.85)
-        for i in range(12):
-            a = i * math.pi / 6
-            r1 = r - (7 if i % 3 == 0 else 4)
-            cr.set_line_width(2 if i % 3 == 0 else 1)
-            cr.move_to(cx + r1 * math.sin(a), cy - r1 * math.cos(a))
-            cr.line_to(cx + (r - 2) * math.sin(a), cy - (r - 2) * math.cos(a))
-            cr.stroke()
-        t = time.localtime()
-        for ang, ln, wd, col in (((t.tm_hour % 12 + t.tm_min / 60) * math.pi / 6, 0.5, 3.5, (1, 1, 1)),
-                                 ((t.tm_min + t.tm_sec / 60) * math.pi / 30, 0.78, 2.5, (1, 1, 1)),
-                                 (t.tm_sec * math.pi / 30, 0.85, 1.2, (1, 0.6, 0.2))):
-            cr.set_source_rgb(*col)
-            cr.set_line_width(wd)
-            cr.move_to(cx, cy)
-            cr.line_to(cx + r * ln * math.sin(ang), cy - r * ln * math.cos(ang))
-            cr.stroke()
-        cr.set_source_rgb(1, 0.6, 0.2)
-        cr.arc(cx, cy, 3, 0, 2 * math.pi)
-        cr.fill()
-    area.set_draw_func(draw)
-    GLib.timeout_add_seconds(1, lambda: (area.queue_draw(), area.get_mapped())[1])
-    return area
-
-
-def battery_meter(percent, color):
-    """Draw a compact charge meter that follows the shell's battery card styling."""
-    area = Gtk.DrawingArea()
-    area.set_content_width(180)
-    area.set_content_height(8)
-    value = max(0, min(100, int(percent))) / 100
-
-    def draw(_area, cr, width, height):
-        radius = height / 2
-        cr.set_source_rgba(1, 1, 1, 0.16)
-        cr.arc(radius, radius, radius, math.pi / 2, 3 * math.pi / 2)
-        cr.arc(width - radius, radius, radius, -math.pi / 2, math.pi / 2)
-        cr.close_path()
-        cr.fill()
-        if value <= 0:
-            return
-        filled = max(height, width * value)
-        cr.set_source_rgba(*color)
-        cr.arc(radius, radius, radius, math.pi / 2, 3 * math.pi / 2)
-        if filled > height:
-            cr.line_to(filled - radius, 0)
-            cr.arc(filled - radius, radius, radius, -math.pi / 2, math.pi / 2)
-        else:
-            cr.line_to(radius, 0)
-        cr.close_path()
-        cr.fill()
-
-    area.set_draw_func(draw)
-    return area
-
-
-def make_widget(kind, preview=False):
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    box.add_css_class("widget")
-    box.set_hexpand(True)
-    if preview:
-        box.set_size_request(210, 150)
-        box.set_overflow(Gtk.Overflow.HIDDEN)
-        box.set_halign(Gtk.Align.CENTER)
-    if kind == "clock":
-        box.set_halign(Gtk.Align.CENTER)
-        box.append(analog_clock(88 if preview else 98))
-        clock_label = lab("", "title", xalign=0.5)
-        date_label = lab("", "dim", "small", xalign=0.5)
-
-        def update_clock():
-            prefs = system.state_load("clock.json", {})
-            date_fmt = (("%a " if prefs.get("weekday", True) else "")
-                        + ("%-d %b" if prefs.get("day_first", True) else "%b %-d"))
-            time_fmt = ("%H:%M" if prefs.get("h24", True) else "%-I:%M")
-            time_fmt += ":%S" if prefs.get("seconds") else ""
-            time_fmt += "" if prefs.get("h24", True) else " %p"
-            clock_label.set_text(time.strftime(time_fmt))
-            date_label.set_text(time.strftime(date_fmt))
-            return clock_label.get_mapped()
-
-        update_clock()
-        GLib.timeout_add_seconds(30, update_clock)
-        box.append(clock_label)
-        box.append(date_label)
-    elif kind == "calendar":
-        now = time.localtime()
-        box.append(lab(time.strftime("%A").upper(), "dim", "small"))
-        box.append(lab(str(now.tm_mday), "big"))
-        if preview:
-            box.append(lab(time.strftime("%B %Y"), "dim"))
-        else:
-            box.append(Gtk.Calendar())
-    elif kind == "date":
-        now = time.localtime()
-        box.append(lab(time.strftime("%A").upper(), "dim", "small"))
-        box.append(lab(str(now.tm_mday), "big"))
-        box.append(lab(time.strftime("%B %Y"), "dim"))
-    elif kind == "battery":
-        b = system.battery()
-        if b:
-            pct, charging = max(0, min(100, int(b[0]))), b[1]
-            low = pct <= 20 and not charging
-            color = (1.0, 0.32, 0.28, 0.95) if low else ((0.36, 0.84, 0.57, 0.95) if charging
-                                                              else (0.44, 0.68, 0.96, 0.95))
-            box.append(icons.icon("bolt" if charging else "battery",
-                                  "#5dd68a" if charging else ("#ff6a61" if low else "#f4f6f5"), 24))
-            box.append(lab(f"{pct}%", "big"))
-            box.append(battery_meter(pct, color))
-            status = "Charging" if charging else ("Low battery" if low else "On battery")
-            box.append(lab(status, "dim"))
-        else:
-            box.append(icons.icon("bolt", "#5dd68a", 24))
-            box.append(lab("AC power", "title"))
-            box.append(lab("No battery detected", "dim"))
-    elif kind == "system":
-        try:
-            mem = {k: int(v.split()[0]) for k, v in (l.split(":", 1) for l in open("/proc/meminfo"))}
-            used = 100 - int(100 * mem["MemAvailable"] / mem["MemTotal"])
-            load = open("/proc/loadavg").read().split()[0]
-        except Exception:  # noqa: BLE001
-            used, load = 0, "0"
-        box.append(icons.icon("cpu", "#f4f6f5", 28))
-        box.append(lab(f"{used}% memory", "title"))
-        box.append(lab(f"Load {load}", "dim"))
-    elif kind == "storage":
-        try:
-            du = shutil.disk_usage("/")
-            pct, free = int(100 * du.used / du.total), du.free / 1e9
-        except Exception:  # noqa: BLE001
-            pct, free = 0, 0.0
-        box.append(icons.icon("hdd", "#f4f6f5", 28))
-        box.append(lab(f"{pct}% used", "title"))
-        box.append(lab(f"{free:.1f} GB free", "dim"))
-    elif kind == "network":
-        net = system.network()
-        connected = net[0] != "none"
-        kind_name = {"wifi": "Wi-Fi", "eth": "Ethernet"}.get(net[0], "Network")
-        box.append(icons.icon("wifi" if net[0] == "wifi" else ("eth" if net[0] == "eth" else "vpn"),
-                              "#6fb0ff" if connected else "#9aa09d", 24))
-        box.append(lab(kind_name if connected else "Offline", "title"))
-        box.append(lab(net[1] if connected else "No active connection", "dim", ellipsize=3, max_width_chars=24))
-        vpn = system.vpn_active()
-        box.append(lab("VPN connected" if vpn else "VPN disconnected", "dim", "small"))
-        if not preview:
-            manage = pill("Open network controls", on_click=lambda: system.spawn(["bastille-shell", "--wifi"]))
-            manage.set_halign(Gtk.Align.CENTER)
-            box.append(manage)
-    elif kind == "note":
-        tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        tv.set_size_request(-1, 90)
-        buf = tv.get_buffer()
-        buf.set_text(system.state_load("quicknote.json", {}).get("text", "") if not preview else "Write a note…")
-        if not preview:
-            buf.connect("changed", lambda b: system.state_save(
-                "quicknote.json", {"text": b.get_text(b.get_start_iter(), b.get_end_iter(), False)}))
-        box.append(lab("Quick Note", "dim", "small"))
-        box.append(tv)
-    return box
+from widgets import CATEGORIES, DEFAULT_WIDGETS, SUGGESTED, WIDGETS, make_widget  # noqa: E402
 
 
 def badge_btn(glyph, cls, on_click, halign, valign, tip=""):
@@ -216,10 +31,9 @@ def badge_btn(glyph, cls, on_click, halign, valign, tip=""):
 
 
 def edit_wrap(child, remove, move_back=None, move_fwd=None, plus=False):
-    """Wiggling edit-mode frame: remove/add badge top-left, reorder arrows top-right."""
+    """Edit-mode frame: remove/add badge top-left, reorder arrows top-right."""
     ov = Gtk.Overlay()
     ov.set_child(child)
-    ov.add_css_class("wiggle")
     ov.add_overlay(badge_btn("plus" if plus else "minus", "plus" if plus else "minus", remove,
                              Gtk.Align.START, Gtk.Align.START, "Add" if plus else "Remove"))
     if not plus:
@@ -246,7 +60,7 @@ class NotificationCenter:
         self.editing = False
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.panel.add_css_class("nc")
-        self.panel.set_size_request(400, -1)
+        self.panel.set_size_request(410, -1)
         sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
                                 max_content_height=720)
         sc.set_child(self.panel)
@@ -431,6 +245,8 @@ class Gallery:
         clear_children(self.flow)
         for kind, (title, cat, _size) in WIDGETS.items():
             if self.query and self.query.lower() not in title.lower():
+                continue
+            if not self.query and self.cat == "Suggestions" and kind not in SUGGESTED:
                 continue
             if not self.query and self.cat != "Suggestions" and cat != self.cat:
                 continue
