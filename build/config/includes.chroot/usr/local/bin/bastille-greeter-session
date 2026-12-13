@@ -4,6 +4,11 @@
 export XDG_RUNTIME_DIR="/tmp/greeter-runtime-$(id -u)"
 mkdir -p -m 0700 "$XDG_RUNTIME_DIR"
 export XDG_SESSION_TYPE=wayland
+# The login screen follows the system default language (Settings → Language & Region → "Use for the login screen").
+if [ -r /etc/default/locale ]; then
+    l=$(sed -n 's/^LANG=//p' /etc/default/locale | head -n 1)
+    case "$l" in [a-z][a-z]_[A-Z][A-Z].UTF-8) export LANG="$l" ;; esac
+fi
 export LIBSEAT_BACKEND=seatd
 export WLR_RENDERER="${WLR_RENDERER:-pixman}"
 export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"

@@ -111,7 +111,7 @@ class TerminalWindow(Adw.ApplicationWindow):
             import sys as _sys
             _sys.path.insert(0, "/usr/local/lib/bastille-shell")
             import bdesign as _bdesign
-            _bdesign.enable_maximize(self)
+            _bdesign.apply(self)
         except Exception:  # noqa: BLE001
             pass
         self.set_title("Terminal")

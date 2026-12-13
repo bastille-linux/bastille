@@ -148,6 +148,10 @@ for_window [app_id="org.bastilleos.Setup"]     floating enable, resize set 700 6
 # Bastille apps float (centred) so double-clicking their top bar can maximise
 # them to the usable screen area without going fullscreen.
 for_window [app_id="org.bastilleos.(Browser|Files|Mail|Calendar|Documents|Maps|Messages|Music|Notes|Presentations|Sheets|Terminal|Weather)"] floating enable, resize set 1000 680, move position center
+# Keep Terminal at its own compact window size instead of inheriting the generic
+# 1000×680 desktop-app size. The fallback foot client uses the same dimensions.
+for_window [app_id="org.bastilleos.Terminal"] floating enable, resize set 860 540, move position center
+for_window [class="foot"] floating enable, resize set 860 540, move position center
 for_window [app_id="org.bastilleos.Installer"] fullscreen enable
 for_window [app_id="nm-connection-editor"]  floating enable
 for_window [app_id="pavucontrol"]           floating enable, resize set 500 400

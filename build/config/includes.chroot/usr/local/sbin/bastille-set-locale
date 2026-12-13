@@ -1,0 +1,24 @@
+#!/bin/sh
+# bastille-set-locale — polkit-gated writer for the system default language (login screen, TTYs, new users)
+set -e
+die() { echo "bastille-set-locale: $*" >&2; exit 1; }
+
+[ "$(id -u)" = "0" ] || die "must run as root (pkexec)"
+loc="$1"
+case "$loc" in
+    en_US.UTF-8|de_DE.UTF-8|fr_FR.UTF-8|es_ES.UTF-8|it_IT.UTF-8|pt_PT.UTF-8|pl_PL.UTF-8|lt_LT.UTF-8|\
+ru_RU.UTF-8|uk_UA.UTF-8|zh_CN.UTF-8|ja_JP.UTF-8|ko_KR.UTF-8) ;;
+    *) die "unsupported locale: $loc" ;;
+esac
+
+# The image pre-generates every supported locale; generate on the fly only if one is missing.
+if ! locale -a 2>/dev/null | grep -qix "${loc%.UTF-8}.utf8"; then
+    if [ -f /etc/locale.gen ] && command -v locale-gen >/dev/null 2>&1; then
+        sed -i "s/^# *${loc} UTF-8/${loc} UTF-8/" /etc/locale.gen
+        locale-gen >/dev/null 2>&1 || true
+    fi
+fi
+
+printf 'LANG=%s\n' "$loc" > /etc/default/locale
+chmod 644 /etc/default/locale
+echo "OK: system language set to $loc"

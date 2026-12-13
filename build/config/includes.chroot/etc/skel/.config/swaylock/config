@@ -1,5 +1,7 @@
 # Bastille OS — swaylock config
-color=0b0c10ff
+color=000000ff
+image=/usr/share/backgrounds/bastille/default.jpg
+scaling=fill
 inside-color=161b22ff
 ring-color=1c4a8aff
 ring-ver-color=4f8fd4ff

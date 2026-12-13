@@ -1,0 +1,21 @@
+#!/bin/bash
+# Hook: generate the locales the Language & Region settings and the login screen offer.
+set -euo pipefail
+
+LOCALES="en_US de_DE fr_FR es_ES it_IT pt_PT pl_PL lt_LT ru_RU uk_UA zh_CN ja_JP ko_KR"
+
+touch /etc/locale.gen
+for l in $LOCALES; do
+    if grep -qE "^#?[[:space:]]*${l}\.UTF-8 UTF-8" /etc/locale.gen; then
+        sed -i -E "s/^#?[[:space:]]*(${l}\.UTF-8 UTF-8)/\1/" /etc/locale.gen
+    else
+        echo "${l}.UTF-8 UTF-8" >> /etc/locale.gen
+    fi
+done
+locale-gen
+printf 'LANG=en_US.UTF-8\n' > /etc/default/locale
+chmod 644 /etc/default/locale
+
+# Make the supported-language list available to the shell without importing Python.
+fc-cache -f >/dev/null 2>&1 || true
+echo "bastille-locales: generated $(echo $LOCALES | wc -w) locales"

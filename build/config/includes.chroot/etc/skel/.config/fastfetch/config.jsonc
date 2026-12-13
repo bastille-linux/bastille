@@ -1,34 +1,45 @@
 // Bastille OS — fastfetch config
-// Uses the Tux-behind-bars logo.
+// The logo is a hyena mask (see /etc/bastille/ascii.txt); $1 is bright, $2 is the mane/ear shading.
 {
     "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
     "logo": {
         "source": "/etc/bastille/ascii.txt",
         "type": "file",
         "color": {
-            "1": "blue",
-            "2": "white",
-            "3": "default",
-            "4": "yellow"
+            "1": "38;5;255",
+            "2": "38;5;243"
         },
         "padding": {
-            "right": 3
+            "top": 1,
+            "left": 1,
+            "right": 4
         }
     },
     "display": {
-        "separator": ": ",
-        "color": "blue"
+        "separator": "  ",
+        "color": {
+            "keys": "38;2;42;120;214",
+            "title": "38;5;255",
+            "separator": "38;5;243"
+        }
     },
     "modules": [
         "title",
-        "separator",
+        {
+            "type": "custom",
+            "format": "\u001b[38;5;243m────────────────────────────"
+        },
         {
             "type": "os",
-            "key": "OS"
+            "key": "OS      "
         },
         {
             "type": "kernel",
-            "key": "Kernel"
+            "key": "Kernel  "
+        },
+        {
+            "type": "uptime",
+            "key": "Uptime  "
         },
         {
             "type": "packages",
@@ -36,15 +47,15 @@
         },
         {
             "type": "shell",
-            "key": "Shell"
+            "key": "Shell   "
         },
         {
-            "type": "de",
-            "key": "DE"
+            "type": "locale",
+            "key": "Language"
         },
         {
             "type": "wm",
-            "key": "WM"
+            "key": "WM      "
         },
         {
             "type": "terminal",
@@ -52,17 +63,21 @@
         },
         {
             "type": "cpu",
-            "key": "CPU",
+            "key": "CPU     ",
             "showPeCoreCount": true
         },
         {
             "type": "memory",
-            "key": "Memory"
+            "key": "Memory  "
         },
         {
-            "type": "uptime",
-            "key": "Uptime"
+            "type": "custom",
+            "format": "\u001b[38;5;243m────────────────────────────"
         },
-        "colors"
+        {
+            "type": "colors",
+            "symbol": "circle",
+            "paddingLeft": 2
+        }
     ]
 }

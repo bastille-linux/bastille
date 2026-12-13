@@ -1569,7 +1569,8 @@ class BastilleSettings(Adw.ApplicationWindow):
 
         requested = getattr(app, "requested_page", "")
         initial = {"network": "Wi-Fi & Network", "wifi": "Wi-Fi & Network",
-                   "appearance": "Appearance", "security": "Security & Privacy"}.get(requested.lower())
+                   "appearance": "Appearance", "security": "Security & Privacy",
+                   "language": "Language & Region", "region": "Language & Region"}.get(requested.lower())
         first = self._rows.get(initial) or self._rows.get("Security & Privacy")
         if first:
             self.nav.select_row(first)

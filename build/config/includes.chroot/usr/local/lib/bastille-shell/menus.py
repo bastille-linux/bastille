@@ -7,6 +7,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk
 
 import icons
+from i18n import t
 import system
 from ui import Dialog, Overlay, clear_children, lab, pill
 
@@ -65,26 +66,26 @@ class AppleMenu:
         if not user or user == "Unknown":
             user = GLib.get_user_name()
         add = self.panel.append
-        add(self.item("About This Bastille", self.about))
+        add(self.item(t("About This Bastille"), self.about))
         add(sep())
-        add(self.item("System Settings…", lambda: system.spawn(["bastille-settings"]), icon="gear"))
-        add(self.item("App Store…", lambda: system.spawn(["bastille-store"]), icon="store"))
+        add(self.item(t("System Settings…"), lambda: system.spawn(["bastille-settings"]), icon="gear"))
+        add(self.item(t("App Store…"), lambda: system.spawn(["bastille-store"]), icon="store"))
         add(sep())
         add(self.recent_row())
         add(self.recent_list())
         add(sep())
-        add(self.item("Force Quit…", self.force_quit, "Super+Alt+Esc"))
+        add(self.item(t("Force Quit…"), self.force_quit, "Super+Alt+Esc"))
         add(sep())
-        add(self.item("Sleep", self.sleep))
-        add(self.item("Restart…", lambda: self.dialog.confirm(
-            "Restart now?", "Open apps will be closed and anything unsaved will be lost.", "Restart",
-            lambda: system.spawn(["reboot"]), destructive=True, glyph="restart"), close=True))
-        add(self.item("Shut Down…", lambda: self.dialog.confirm(
-            "Shut down now?", "Open apps will be closed and anything unsaved will be lost.", "Shut Down",
-            lambda: system.spawn(["poweroff"]), destructive=True, glyph="power")))
+        add(self.item(t("Sleep"), self.sleep))
+        add(self.item(t("Restart…"), lambda: self.dialog.confirm(
+            t("Restart now?"), t("Open apps will be closed and anything unsaved will be lost."), t("Restart"),
+            lambda: system.power("reboot"), destructive=True, glyph="restart"), close=True))
+        add(self.item(t("Shut Down…"), lambda: self.dialog.confirm(
+            t("Shut down now?"), t("Open apps will be closed and anything unsaved will be lost."), t("Shut Down"),
+            lambda: system.power("poweroff"), destructive=True, glyph="power")))
         add(sep())
-        add(self.item("Lock Screen", lambda: system.spawn(["bastille-lock"]), "Super+Esc"))
-        add(self.item(f"Log Out {user}…", lambda: self.dialog.confirm(
+        add(self.item(t("Lock Screen"), lambda: system.spawn(["bastille-lock"]), "Super+Esc"))
+        add(self.item(t("Log Out…")+" "+user, lambda: self.dialog.confirm(
             f"Log out {user}?", "Open apps will be closed and anything unsaved will be lost.", "Log Out",
             lambda: system.quit_window_manager(), destructive=True, glyph="x")))
 
@@ -92,7 +93,7 @@ class AppleMenu:
         b = Gtk.Button()
         b.add_css_class("menuitem")
         row = Gtk.Box(spacing=8)
-        row.append(lab("Recent Items", hexpand=True))
+        row.append(lab(t("Recent Items"), hexpand=True))
         self.chev = icons.icon("chev", "#f4f6f5", 12, 2.2)
         self.chev.add_css_class("chev")
         row.append(self.chev)
@@ -113,7 +114,7 @@ class AppleMenu:
         for name, uri in files:
             col.append(self.item(name, lambda u=uri: system.spawn(["xdg-open", u])))
         if not apps and not files:
-            col.append(lab("No recent items", "dim", margin_start=12, margin_top=4, margin_bottom=4))
+            col.append(lab(t("No recent items"), "dim", margin_start=12, margin_top=4, margin_bottom=4))
         self.rev.set_child(col)
         return self.rev
 
@@ -134,6 +135,7 @@ class AppleMenu:
     # ── actions ───────────────────────────────────────────────────────────────
     def sleep(self):
         system.spawn(["/usr/local/sbin/bastille-lock"])
+        GLib.timeout_add(400, lambda: (system.power("suspend"), False)[1])
 
     def about(self):
         d = system.about_info()

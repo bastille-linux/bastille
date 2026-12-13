@@ -27,37 +27,55 @@ import time
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 
+for _p in ("/usr/local/lib/bastille-shell",
+           os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "bastille-shell")):
+    if os.path.isdir(_p):
+        sys.path.insert(0, _p)
+import i18n  # noqa: E402
+from i18n import t  # noqa: E402
+
 APP_ID = "org.bastilleos.Greeter"
 SESSION_CMD = ["/usr/local/bin/bastille-session"]
+WALLPAPER = "/usr/share/backgrounds/bastille/default.jpg"
 
 CSS = """
-window.greeter { background: #0b0b0b; color: #f0efec; }
-.clock { font-size: 64px; font-weight: 200; color: #f0efec; }
-.date  { font-size: 14px; color: #898781; }
-.card { background: #151515; border: 1px solid rgba(255,255,255,0.10); border-radius: 12px;
-        padding: 28px; }
-.title { font-size: 20px; font-weight: 600; }
+window.greeter { background: #000; color: #f0efec; }
+.scrim { background: linear-gradient(90deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.55) 42%, rgba(0,0,0,0.10) 100%); }
+.brand { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; color: #f0efec; }
+.ver   { font-size: 11px; color: #898781; }
+.clock { font-size: 96px; font-weight: 200; color: #f0efec; }
+.date  { font-size: 17px; color: #c3c2b7; }
+.card { background: rgba(21,21,21,0.94); border: 1px solid rgba(255,255,255,0.10); border-radius: 14px;
+        padding: 26px 26px 22px 26px; box-shadow: 0 24px 64px rgba(0,0,0,0.6); }
+.avatar { min-width: 64px; min-height: 64px; border-radius: 32px; font-size: 24px; font-weight: 600; color: #fff;
+          background: linear-gradient(135deg, #1a3a6b, #0d2244); border: 1px solid rgba(255,255,255,0.14); }
+.who   { font-size: 18px; font-weight: 600; color: #f0efec; }
 .host  { font-size: 12px; color: #898781; }
-.msg   { font-size: 12px; color: #898781; }
+.msg   { font-size: 12px; color: #898781; min-height: 18px; }
 .msg.err { color: #f47070; }
-entry.inp, passwordentry.inp, passwordentry.inp text, entry.inp text { background: #1a1a19; color: #f0efec; }
-entry.inp, passwordentry.inp { border: 1px solid rgba(255,255,255,0.10); border-radius: 8px;
-                               min-height: 40px; padding: 0 8px; box-shadow: none; }
-entry.inp:focus-within, passwordentry.inp:focus-within { border-color: #2a78d6; }
-button.btn { min-height: 40px; border-radius: 8px; background: #1a1a19; color: #f0efec;
+.field { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10); border-radius: 9px; padding: 0 12px; min-height: 42px; }
+.field:focus-within { border-color: #2a78d6; }
+.field entry, .field passwordentry, .field text { background: transparent; color: #f0efec; border: none; box-shadow: none; outline: none; min-height: 0; }
+button.btn { min-height: 40px; border-radius: 9px; background: #1a1a19; color: #f0efec; font-size: 13px;
              border: 1px solid rgba(255,255,255,0.10); box-shadow: none; background-image: none; }
 button.btn:hover { background: #222221; }
 button.pri { background: #2a78d6; border-color: #2a78d6; color: #fff; font-weight: 600; }
 button.pri:hover { background: #3385e3; }
 button.pri:disabled { opacity: 0.55; }
-button.power { min-width: 40px; padding: 0 14px; }
-dropdown.inp button { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10);
-                      border-radius: 8px; min-height: 40px; box-shadow: none; }
+button.ghost { background: rgba(21,21,21,0.72); min-height: 36px; padding: 0 12px; border-radius: 9px; }
+button.power { min-width: 40px; padding: 0 12px; }
+dropdown.lang button { background: rgba(21,21,21,0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
+                       min-height: 36px; padding: 0 10px; box-shadow: none; color: #f0efec; font-size: 13px; }
+dropdown.userpick button { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
+                           min-height: 40px; box-shadow: none; }
+popover contents, popover > contents { background: #151515; border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; }
 """
 
 SHIELD = "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"
 ICONS = {
     "shield": SHIELD,
+    "lock": "M6 11h12v9H6zM9 11V8a3 3 0 016 0v3",
+    "globe": "M12 3a9 9 0 100 18 9 9 0 000-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18",
     "power": "M12 3v9M6.4 6.4a8 8 0 1011.2 0",
     "restart": "M20 12a8 8 0 11-2.3-5.7M20 4v5h-5",
 }
@@ -111,10 +129,22 @@ def human_users():
 
 
 def power(action):
+    """Restart / power off through the one helper that works without sudo (D-Bus → loginctl → pkexec)."""
+    helper = "/usr/local/bin/bastille-power"
+    if os.access(helper, os.X_OK):
+        subprocess.Popen([helper, action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
     method = {"poweroff": "PowerOff", "reboot": "Reboot"}[action]
     subprocess.Popen(["dbus-send", "--system", "--print-reply", "--dest=org.freedesktop.login1",
                       "/org/freedesktop/login1", f"org.freedesktop.login1.Manager.{method}",
                       "boolean:false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def version():
+    try:
+        return open("/etc/bastille/version").read().strip()
+    except OSError:
+        return ""
 
 
 # ── UI ────────────────────────────────────────────────────────────────────────
@@ -127,72 +157,100 @@ class GreeterWindow(Adw.ApplicationWindow):
         self.set_decorated(False)
         self.users = human_users()
         self.busy = False
+        self.lang_choice = None          # set only when the person picks a language on this screen
 
         overlay = Gtk.Overlay()
-        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, halign=Gtk.Align.CENTER,
-                         valign=Gtk.Align.CENTER)
+        if os.path.exists(WALLPAPER):
+            pic = Gtk.Picture.new_for_filename(WALLPAPER)
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            overlay.set_child(pic)
+        else:
+            overlay.set_child(Gtk.Box())
+        scrim = Gtk.Box(hexpand=True, vexpand=True)
+        scrim.add_css_class("scrim")
+        overlay.add_overlay(scrim)
 
-        self.clock = Gtk.Label(label="")
-        self.clock.add_css_class("clock")
-        self.date = Gtk.Label(label="")
-        self.date.add_css_class("date")
-        center.append(self.clock)
-        center.append(self.date)
+        # top-left brand
+        brand = Gtk.Box(spacing=10, halign=Gtk.Align.START, valign=Gtk.Align.START)
+        brand.set_margin_start(40); brand.set_margin_top(32)
+        brand.append(icon("shield", "#f0efec", 22))
+        bt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        b1 = Gtk.Label(label="BASTILLE OS", xalign=0); b1.add_css_class("brand")
+        v = version()
+        b2 = Gtk.Label(label=(f"v{v} · " if v else "") + (socket.gethostname() or ""), xalign=0); b2.add_css_class("ver")
+        bt.append(b1); bt.append(b2); brand.append(bt)
+        overlay.add_overlay(brand)
 
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        # left: big clock
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
+        left.set_margin_start(56); left.set_margin_bottom(60)
+        self.clock = Gtk.Label(label="", xalign=0); self.clock.add_css_class("clock")
+        self.date = Gtk.Label(label="", xalign=0); self.date.add_css_class("date")
+        left.append(self.clock); left.append(self.date)
+        overlay.add_overlay(left)
+
+        # centre-right: sign-in card
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
         card.add_css_class("card")
-        card.set_size_request(380, -1)
-        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, halign=Gtk.Align.CENTER)
-        head.append(icon("shield", "#2a78d6", 36))
-        t = Gtk.Label(label="Bastille OS")
-        t.add_css_class("title")
-        head.append(t)
-        try:
-            host = socket.gethostname()
-        except Exception:  # noqa: BLE001
-            host = ""
-        h = Gtk.Label(label=host)
-        h.add_css_class("host")
-        head.append(h)
+        card.set_size_request(360, -1)
+        card.set_margin_end(120)
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.CENTER)
+        name = self.users[0][1] if self.users else "Bastille"
+        self.avatar = Gtk.Label(label=self.initials(name), halign=Gtk.Align.CENTER)
+        self.avatar.add_css_class("avatar")
+        self.avatar.set_size_request(64, 64)
+        head.append(self.avatar)
+        self.who = Gtk.Label(label=name); self.who.add_css_class("who")
+        head.append(self.who)
         card.append(head)
 
         self.user_drop = None
         if len(self.users) > 1:
-            self.user_drop = Gtk.DropDown.new_from_strings([f"{full} ({name})" for name, full in self.users])
-            self.user_drop.add_css_class("inp")
+            self.user_drop = Gtk.DropDown.new_from_strings([f"{full} ({nm})" for nm, full in self.users])
+            self.user_drop.add_css_class("userpick")
+            self.user_drop.connect("notify::selected", lambda *_: self.on_user())
             card.append(self.user_drop)
-        elif self.users:
-            who = Gtk.Label(label=self.users[0][1])
-            who.add_css_class("host")
-            card.append(who)
 
-        self.entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Password or PIN")
-        self.entry.add_css_class("inp")
+        field = Gtk.Box(spacing=8)
+        field.add_css_class("field")
+        field.append(icon("lock", "#898781", 16))
+        self.entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text=t("Password or PIN"), hexpand=True)
         self.entry.connect("activate", self.on_submit)
         self.entry.connect("changed", lambda *_: self.msg.set_text("") if not self.busy else None)
-        card.append(self.entry)
+        field.append(self.entry)
+        card.append(field)
 
         self.msg = Gtk.Label(label="", wrap=True)
         self.msg.add_css_class("msg")
         card.append(self.msg)
 
-        self.go = Gtk.Button(label="Sign in")
-        self.go.add_css_class("btn")
-        self.go.add_css_class("pri")
+        self.go = Gtk.Button(label=t("Sign in"))
+        self.go.add_css_class("btn"); self.go.add_css_class("pri")
         self.go.connect("clicked", self.on_submit)
         card.append(self.go)
-        center.append(card)
-        overlay.set_child(center)
+        overlay.add_overlay(card)
 
+        # top-right: language
+        top = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.START)
+        top.set_margin_end(40); top.set_margin_top(28)
+        top.append(icon("globe", "#c3c2b7", 16))
+        names = [n for _c, n, _e, _l in i18n.LANGUAGES]
+        self.lang_drop = Gtk.DropDown.new_from_strings(names)
+        self.lang_drop.add_css_class("lang")
+        cur = i18n.current()
+        self.lang_drop.set_selected(next((i for i, l in enumerate(i18n.LANGUAGES) if l[0] == cur), 0))
+        self.lang_drop.connect("notify::selected", lambda *_: self.on_lang())
+        top.append(self.lang_drop)
+        overlay.add_overlay(top)
+
+        # bottom-right: restart / power off
         bar = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.END)
-        bar.set_margin_end(24)
-        bar.set_margin_bottom(24)
-        for name, tip, act in (("restart", "Restart", "reboot"), ("power", "Power off", "poweroff")):
+        bar.set_margin_end(40); bar.set_margin_bottom(32)
+        for nm, tip, act in (("restart", "Restart", "reboot"), ("power", "Power off", "poweroff")):
             b = Gtk.Button()
-            b.add_css_class("btn")
-            b.add_css_class("power")
-            b.set_child(icon(name, "#c3c2b7", 18))
-            b.set_tooltip_text(tip)
+            b.add_css_class("btn"); b.add_css_class("ghost"); b.add_css_class("power")
+            b.set_child(icon(nm, "#e6e5e0", 18))
+            b.set_tooltip_text(t(tip))
             b.connect("clicked", lambda _b, a=act: power(a))
             bar.append(b)
         overlay.add_overlay(bar)
@@ -202,10 +260,29 @@ class GreeterWindow(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(1, self.tick)
         self.entry.grab_focus()
 
+    @staticmethod
+    def initials(name):
+        parts = [p for p in name.replace(".", " ").split() if p]
+        return ((parts[0][0] + (parts[1][0] if len(parts) > 1 else "")) if parts else "?").upper()
+
+    def on_user(self):
+        i = self.user_drop.get_selected() if self.user_drop else 0
+        if self.users:
+            self.who.set_text(self.users[i][1])
+            self.avatar.set_text(self.initials(self.users[i][1]))
+
+    def on_lang(self):
+        code = i18n.LANGUAGES[self.lang_drop.get_selected()][0]
+        self.lang_choice = code
+        os.environ["BASTILLE_LANG"] = code
+        self.entry.set_placeholder_text(t("Password or PIN"))
+        self.go.set_label(t("Sign in"))
+        self.tick()
+
     def tick(self):
         now = time.localtime()
         self.clock.set_text(time.strftime("%H:%M", now))
-        self.date.set_text(time.strftime("%A, %d %B", now))
+        self.date.set_text(time.strftime("%A, %-d %B", now))
         return True
 
     def username(self):
@@ -224,7 +301,7 @@ class GreeterWindow(Adw.ApplicationWindow):
         self.busy = True
         self.go.set_sensitive(False)
         self.entry.set_sensitive(False)
-        self.show("Signing in…")
+        self.show(t("Signing in…"))
         secret = self.entry.get_text()
         threading.Thread(target=self.login, args=(self.username(), secret), daemon=True).start()
 
@@ -241,15 +318,17 @@ class GreeterWindow(Adw.ApplicationWindow):
                     else:                       # info / error text: acknowledge
                         resp = g.request(type="post_auth_message_response")
                 elif kind == "success":
-                    ok = g.request(type="start_session", cmd=SESSION_CMD,
-                                   env=["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=sway"])
+                    env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=sway"]
+                    if self.lang_choice:        # explicit choice on this screen; otherwise the user's saved language wins
+                        env.append("BASTILLE_LANG=" + self.lang_choice)
+                    ok = g.request(type="start_session", cmd=SESSION_CMD, env=env)
                     if ok.get("type") == "success":
                         GLib.idle_add(self.get_application().quit)
                         return
                     raise RuntimeError(ok.get("description", "could not start the session"))
                 else:                            # error
                     g.request(type="cancel_session")
-                    GLib.idle_add(self.failed, "Incorrect password or PIN.")
+                    GLib.idle_add(self.failed, t("Incorrect password or PIN."))
                     return
         except Exception as e:  # noqa: BLE001
             GLib.idle_add(self.failed, f"Sign-in failed: {e}")

@@ -1,0 +1,34 @@
+#!/bin/sh
+# bastille-power reboot|poweroff|suspend — one reliable way to change power state.
+#
+# The desktop shell runs with a cleaned environment (no /sbin in PATH) and the account has no sudo,
+# so a bare `reboot` fails silently. Try, in order:
+#   1. logind/elogind over the system bus   (clean shutdown, honours inhibitors)
+#   2. loginctl
+#   3. pkexec on the absolute path           (polkit rule allows the active local user)
+#   4. the binary directly                   (when already root, e.g. from a TTY)
+PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+act="$1"
+case "$act" in
+    reboot)   method=Reboot;   bin=/sbin/reboot ;;
+    poweroff) method=PowerOff; bin=/sbin/poweroff ;;
+    suspend)  method=Suspend;  bin= ;;
+    *) echo "usage: bastille-power reboot|poweroff|suspend" >&2; exit 2 ;;
+esac
+
+if command -v dbus-send >/dev/null 2>&1 &&
+   dbus-send --system --print-reply --dest=org.freedesktop.login1 /org/freedesktop/login1 \
+       "org.freedesktop.login1.Manager.$method" boolean:false >/dev/null 2>&1; then
+    exit 0
+fi
+if command -v loginctl >/dev/null 2>&1 && loginctl "$act" >/dev/null 2>&1; then
+    exit 0
+fi
+[ -n "$bin" ] || exit 1
+if [ "$(id -u)" -eq 0 ]; then
+    exec "$bin"
+fi
+if command -v pkexec >/dev/null 2>&1 && pkexec "$bin" >/dev/null 2>&1; then
+    exit 0
+fi
+exec "$bin" 2>/dev/null

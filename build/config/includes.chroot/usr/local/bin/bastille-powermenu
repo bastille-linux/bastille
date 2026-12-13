@@ -8,14 +8,10 @@ from gi.repository import Gtk, Adw, Gio, Gdk
 
 class PowerMenu(Gtk.Window):
     def _power(self, action):
-        """Use elogind's D-Bus API when available, then OpenRC fallbacks."""
+        """All power actions go through bastille-power (D-Bus → loginctl → pkexec)."""
         if action == "lock":
             return ["/usr/local/sbin/bastille-lock"]
-        if action == "suspend":
-            return ["loginctl", "suspend"] if shutil.which("loginctl") else ["rc-service", "acpid", "suspend"]
-        if action == "reboot":
-            return ["reboot"]
-        return ["poweroff"]
+        return ["/usr/local/bin/bastille-power", action]
 
     ACTIONS = [
         ("Lock",         "system-lock-screen-symbolic",     "lock"),

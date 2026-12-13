@@ -10,6 +10,7 @@ from gi.repository import GLib, Gtk, Gtk4LayerShell as LS
 
 import icons
 import system
+from i18n import current, t
 from ui import bounce, layer_window  # noqa: F401  (layer_window re-exported for older imports)
 
 DOCK = [("files", "bastille-files"), ("browser", "bastille-browser"), ("terminal", "bastille-terminal"),
@@ -72,27 +73,39 @@ class Bar:
         self.vpn.set_margin_end(6)
         box.append(self.vpn)
         self.vpn.set_visible(False)
-        # This is a shortcut into the Network page inside Settings. Quick
-        # connection controls remain grouped in the Control Center.
+        # One tidy group on the right: language · network · battery + control centre.
+        group = Gtk.Box(spacing=0)
+        group.add_css_class("sysgroup")
+        self.lang_btn = Gtk.Button()
+        self.lang_btn.add_css_class("barbtn")
+        self.lang_lbl = Gtk.Label(label=current().upper())
+        self.lang_btn.set_child(self.lang_lbl)
+        self.lang_btn.set_tooltip_text(t("Language"))
+        self.lang_btn.connect("clicked", lambda *_: system.spawn(["bastille-settings", "--page", "language"]))
+        group.append(self.lang_btn)
+        group.append(self._vsep())
+        # Shortcut into the Network page inside Settings; quick toggles live in the Control Center.
         self.wifi_btn = Gtk.Button()
         self.wifi_btn.add_css_class("barbtn")
-        self.wifi_icon = icons.icon("x", "#f4f6f5", 15)
+        self.wifi_icon = icons.icon("x", "#e6e5e0", 15)
         self.wifi_btn.set_child(self.wifi_icon)
-        self.wifi_btn.set_tooltip_text("Network settings")
+        self.wifi_btn.set_tooltip_text(t("Network settings"))
         self.wifi_btn.connect("clicked", lambda *_: system.spawn(["bastille-settings", "--page", "network"]))
-        box.append(self.wifi_btn)
-
-        # Battery and the control-centre sliders stay grouped in one control.
+        group.append(self.wifi_btn)
+        group.append(self._vsep())
+        # Battery and the control-centre toggles stay grouped in one control.
         cc = Gtk.Button()
         cc.add_css_class("barbtn")
         self.cc_inner = Gtk.Box(spacing=6)
         cc.set_child(self.cc_inner)
         cc.connect("clicked", lambda *_: shell.toggle("control"))
-        box.append(cc)
+        group.append(cc)
         self.cc_btn = cc
+        box.append(group)
 
         self.clock = Gtk.Button()
         self.clock.add_css_class("barbtn")
+        self.clock.add_css_class("clockbtn")
         self.clock_lbl = Gtk.Label(label="")
         self.clock.set_child(self.clock_lbl)
         self.clock.connect("clicked", lambda *_: shell.toggle("center"))
@@ -103,6 +116,12 @@ class Bar:
         GLib.timeout_add_seconds(1, self.tick)
         self.refresh_status()
         GLib.timeout_add_seconds(15, self.refresh_status)
+
+    @staticmethod
+    def _vsep():
+        sep = Gtk.Box()
+        sep.add_css_class("sep-v")
+        return sep
 
     def status_button(self, box, page, spacing=0):
         """Flat bar button that opens control-centre `page`; returns the inner Box to fill with an icon."""
@@ -139,6 +158,9 @@ class Bar:
 
     def apply(self, net, vol, bat, vpn, bt="blocked"):
         def put(box, widget):
+            if isinstance(box, Gtk.Button):       # a button holds exactly one child
+                box.set_child(widget)
+                return
             c = box.get_first_child()
             while c:
                 box.remove(c)
@@ -147,7 +169,7 @@ class Bar:
         self.vpn.set_visible(vpn)
         net_kind, net_name = net
         glyph = "wifi" if net_kind == "wifi" else "eth" if net_kind == "eth" else "x"
-        put(self.wifi_btn, icons.icon(glyph, "#f4f6f5", 15))
+        put(self.wifi_btn, icons.icon(glyph, "#e6e5e0", 15, 1.7))
         if net_kind == "wifi":
             net_tip = f"Wi-Fi · {net_name}" if net_name else "Wi-Fi connected"
         elif net_kind == "eth":
@@ -166,7 +188,7 @@ class Bar:
                 row.append(icons.icon("bolt", "#5dd68a", 13, 2.0))
             row.append(Gtk.Label(label=f"{pct}%"))
             self.cc_inner.append(row)
-        self.cc_inner.append(icons.icon("sliders", "#f4f6f5", 15))
+        self.cc_inner.append(icons.icon("controls", "#e6e5e0", 16, 1.7))
         tip = ["Bluetooth " + ("on" if bt == "on" else "off"),
                "Sound muted" if vol[1] else f"Volume {vol[0]}%"]
         if bat:
@@ -327,13 +349,7 @@ class Dock:
         btn.set_tooltip_text(name)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, halign=Gtk.Align.CENTER)
         if kind:
-            app_id = system.desktop_base(info) if info else ""
-            if kind == "settings" and info:
-                # The settings app has an installed desktop icon; use its own
-                # artwork so the pinned dock entry matches the rest of the apps.
-                col.append(self._icon(info, app_id or "preferences-system"))
-            else:
-                col.append(icons.tile(kind, 48))
+            col.append(icons.tile(kind, 48))
         else:
             app_id = system.desktop_base(info) if info else ""
             col.append(self._icon(info, app_id or "application-x-executable"))
@@ -442,9 +458,6 @@ class Dock:
         for did, kind, info, wins in pinned:
             btn, dot = self._button(info, info.get_display_name(), did, wins, True, kind)
             self._dots[did] = dot
-        # Keep Trash beside the final pinned app (normally Settings); running
-        # window indicators live in their own section after the launcher.
-        self._button(None, "Trash", "", [], False, "trash", lambda: system.open_path("trash:///"))
         # Keep the application launcher readily available after pinned apps.
         self._separator()
         self._button(None, "Apps", "", [], False, "launcher")
