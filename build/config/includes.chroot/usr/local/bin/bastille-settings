@@ -50,6 +50,23 @@ def file_exists(path):
     return os.path.exists(path)
 
 
+# theme icon name → (glyph, tone) for the legacy pages, so they get the design's icon chips
+LEGACY_GLYPH = {
+    "security-high-symbolic": ("shield", "bl"), "emblem-system-symbolic": ("gear", ""),
+    "system-suspend-symbolic": ("moon", "pu"), "system-lock-screen-symbolic": ("lock", "am"),
+    "network-wireless-symbolic": ("wifi", "bl"), "network-vpn-symbolic": ("vpn", "gn"),
+    "network-offline-symbolic": ("lock", "am"), "network-firewall-symbolic": ("shield", "gn"),
+    "drive-removable-media-symbolic": ("usb", ""), "dialog-password-symbolic": ("key", "am"),
+    "channel-secure-symbolic": ("lock", "gn"), "bluetooth-disabled-symbolic": ("bt", ""),
+    "bluetooth-symbolic": ("bt", "bl"), "user-trash-symbolic": ("trash", "rd"),
+    "software-update-available-symbolic": ("refresh", "bl"), "input-keyboard-symbolic": ("keyboard", ""),
+    "input-dialpad-symbolic": ("key", "pu"), "go-next-symbolic": ("chev", ""), "emblem-ok-symbolic": ("check", "gn"),
+    "drive-harddisk-symbolic": ("hdd", ""), "dialog-error-symbolic": ("info", "rd"),
+    "avatar-default-symbolic": ("user", "bl"), "audio-volume-muted-symbolic": ("mute", ""),
+    "appointment-symbolic": ("cal", "bl"), "appointment-soon-symbolic": ("cal", "am"),
+}
+
+
 class BastilleRow(Adw.ActionRow):
     """Helper: ActionRow with optional toggle or chevron."""
     def __init__(self, title, subtitle=None, icon_name=None, toggle=False,
@@ -59,9 +76,8 @@ class BastilleRow(Adw.ActionRow):
         if subtitle:
             self.set_subtitle(subtitle)
         if icon_name:
-            img = Gtk.Image.new_from_icon_name(icon_name)
-            img.set_pixel_size(24)
-            self.add_prefix(img)
+            glyph, tone = LEGACY_GLYPH.get(icon_name, ("gear", ""))
+            self.add_prefix(bdesign.chip(glyph, tone))
         if toggle:
             sw = Gtk.Switch()
             sw.set_active(toggle_active)
@@ -107,7 +123,8 @@ class DualView(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         tabs = Gtk.StackSwitcher()
         stack = Gtk.Stack()
-        stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        tabs.add_css_class("b2-seg")
         stack.add_titled(visual_widget, "visual", "Visual")
         stack.add_titled(advanced_widget, "advanced", "Advanced")
         tabs.set_stack(stack)
@@ -1559,8 +1576,7 @@ class BastilleSettings(Adw.ApplicationWindow):
 
         # ── content ──
         self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.stack.set_transition_duration(150)
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.stack.set_hexpand(True)
         self.stack.set_vexpand(True)
         root.append(self.stack)

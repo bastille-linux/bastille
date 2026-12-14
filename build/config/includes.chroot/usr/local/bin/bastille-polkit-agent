@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""bastille-polkit-agent — the password sheet shown when something needs administrator rights.
+
+Replaces lxpolkit's stock GTK dialog with a macOS-style sheet: app glyph, "wants to make changes",
+account name, password field, Cancel / Unlock. Implements the polkit authentication-agent
+interface (PolkitAgent.Listener); if registering fails it exits non-zero so lxpolkit takes over.
+"""
+import os
+import sys
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Polkit", "1.0")
+gi.require_version("PolkitAgent", "1.0")
+from gi.repository import Gio, GLib, Gtk, Polkit, PolkitAgent  # noqa: E402
+
+CSS = b"""
+window.sheet { background: #151515; color: #f0efec; border-radius: 14px; border: 1px solid rgba(255,255,255,0.12); }
+.glyph { min-width: 64px; min-height: 64px; border-radius: 16px; background: #2a78d6; color: #fff; }
+.title { font-size: 15px; font-weight: 700; color: #f0efec; }
+.body  { font-size: 12px; color: #c3c2b7; }
+.who   { font-size: 12px; color: #898781; }
+.cmd   { font-family: monospace; font-size: 11px; color: #898781; }
+.field { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; padding: 0 10px; min-height: 34px; }
+.field:focus-within { border-color: #2a78d6; }
+.field text, .field entry { background: transparent; color: #f0efec; border: none; box-shadow: none; outline: none; }
+.err { font-size: 12px; color: #f47070; }
+button.b { min-height: 32px; border-radius: 8px; background: #1e1e1d; color: #f0efec; border: 1px solid rgba(255,255,255,0.10);
+           box-shadow: none; background-image: none; font-size: 13px; padding: 0 18px; }
+button.b:hover { background: #252524; }
+button.b.pri { background: #2a78d6; border-color: #2a78d6; color: #fff; font-weight: 600; }
+button.b.pri:hover { background: #3585e5; }
+"""
+
+
+def describe(message):
+    """'Authentication is needed to run `X' as the super user' → ('run X', 'X')."""
+    m = message or ""
+    if "`" in m and "'" in m:
+        cmd = m.split("`", 1)[1].split("'", 1)[0]
+        base = os.path.basename(cmd.split()[0]) if cmd.split() else cmd
+        return "Bastille wants to make changes", f"Enter your password to allow “{base}” to run as administrator.", cmd
+    return "Bastille wants to make changes", (m or "Enter your password to allow this."), ""
+
+
+class Sheet(Gtk.Window):
+    def __init__(self, message, identity_name, on_done):
+        super().__init__(title="Authentication", resizable=False, modal=False, deletable=False)
+        self.set_default_size(380, -1)
+        self.add_css_class("sheet")
+        self.on_done = on_done
+        title, body, cmd = describe(message)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=24, margin_bottom=18,
+                      margin_start=26, margin_end=26)
+        glyph = Gtk.Image.new_from_icon_name("dialog-password-symbolic")
+        glyph.set_pixel_size(30)
+        gbox = Gtk.Box(halign=Gtk.Align.CENTER)
+        gbox.add_css_class("glyph")
+        glyph.set_hexpand(True)
+        gbox.append(glyph)
+        box.append(gbox)
+        for text, cls in ((title, "title"), (body, "body")):
+            lbl = Gtk.Label(label=text, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=44)
+            lbl.add_css_class(cls)
+            box.append(lbl)
+        if cmd:
+            c = Gtk.Label(label=cmd, wrap=True, ellipsize=3, max_width_chars=46, selectable=False)
+            c.add_css_class("cmd")
+            box.append(c)
+        who = Gtk.Label(label=identity_name, xalign=0, margin_top=6)
+        who.add_css_class("who")
+        box.append(who)
+        self.entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Password" if hasattr(Gtk.PasswordEntry, "placeholder_text") else None)
+        field = Gtk.Box()
+        field.add_css_class("field")
+        self.entry.set_hexpand(True)
+        field.append(self.entry)
+        box.append(field)
+        self.err = Gtk.Label(label="", xalign=0)
+        self.err.add_css_class("err")
+        box.append(self.err)
+        row = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=4)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.add_css_class("b")
+        self.ok = Gtk.Button(label="Unlock")
+        self.ok.add_css_class("b")
+        self.ok.add_css_class("pri")
+        row.append(cancel)
+        row.append(self.ok)
+        box.append(row)
+        self.set_child(box)
+        cancel.connect("clicked", lambda *_: self.on_done(None))
+        self.ok.connect("clicked", lambda *_: self.on_done(self.entry.get_text()))
+        self.entry.connect("activate", lambda *_: self.on_done(self.entry.get_text()))
+
+    def fail(self, text):
+        self.err.set_text(text)
+        self.entry.set_text("")
+        self.entry.grab_focus()
+
+
+class Agent(PolkitAgent.Listener):
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        self.sheet = None
+        self.session = None
+
+    def do_initiate_authentication(self, action_id, message, icon_name, details, cookie, identities,
+                                   cancellable, callback, user_data=None):
+        task = Gio.Task.new(self, cancellable, callback, user_data)
+        uid = os.getuid()
+        ident = None
+        for i in identities:
+            if isinstance(i, Polkit.UnixUser) and i.get_uid() == uid:
+                ident = i
+        ident = ident or (identities[0] if identities else Polkit.UnixUser.new(0))
+        try:
+            name = Polkit.Identity.to_string(ident).replace("unix-user:", "")
+        except Exception:  # noqa: BLE001
+            name = "administrator"
+        self.session = PolkitAgent.Session.new(ident, cookie)
+        self.sheet = Sheet(message, name, lambda pw: self._answer(pw, task))
+        done = {"v": False}
+
+        def finish(ok):
+            if done["v"]:
+                return
+            done["v"] = True
+            if self.sheet:
+                self.sheet.destroy()
+                self.sheet = None
+            if ok is None:
+                task.return_error_literal(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED, "cancelled")
+            else:
+                task.return_boolean(True)
+
+        self._finish = finish
+
+        def on_request(_s, prompt, echo):
+            self.sheet.present()
+            self.sheet.entry.grab_focus()
+
+        def on_completed(_s, gained):
+            if gained:
+                finish(True)
+            else:
+                if self.sheet and not done["v"]:
+                    self.sheet.fail("Wrong password. Try again.")
+                    self.session.cancel()
+                    self.session = PolkitAgent.Session.new(ident, cookie)
+                    self._wire(self.session, on_request, on_completed)
+                    self.session.initiate()
+
+        self._wire(self.session, on_request, on_completed)
+        if cancellable:
+            cancellable.connect(lambda *_: finish(None))
+        self.session.initiate()
+
+    def _wire(self, s, on_request, on_completed):
+        s.connect("request", on_request)
+        s.connect("show-error", lambda _s, t: self.sheet and self.sheet.fail(t))
+        s.connect("completed", on_completed)
+
+    def _answer(self, pw, task):
+        if pw is None:
+            if self.session:
+                self.session.cancel()
+            self._finish(None)
+        elif self.session:
+            self.session.response(pw)
+
+    def do_initiate_authentication_finish(self, res):
+        return res.propagate_boolean()
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.bastilleos.PolkitAgent", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.agent = None
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        from gi.repository import Gdk
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.hold()
+        try:
+            subject = Polkit.UnixSession.new_for_process_sync(os.getpid(), None)
+            self.agent = Agent(self)
+            self.agent.register(PolkitAgent.RegisterFlags.NONE, subject, "/org/bastilleos/PolkitAgent", None)
+        except Exception as e:  # noqa: BLE001
+            print("bastille-polkit-agent:", e, file=sys.stderr)
+            sys.exit(1)
+
+    def do_activate(self):
+        pass
+
+
+if __name__ == "__main__":
+    sys.exit(App().run([]))

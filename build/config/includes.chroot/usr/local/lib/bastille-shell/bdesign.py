@@ -65,6 +65,34 @@ window.b2, window.b2.background, window.bapp.b2 { background: #0b0b0b; color: #f
 .b2-navitem:selected label { color: #f0efec; }
 
 .b2-panel { background: #0b0b0b; }
+/* pages still on libadwaita widgets get the same flat cards/rows/labels as the design kit */
+.b2-panel preferencespage, .b2-panel scrolledwindow, .b2-panel viewport { background: transparent; }
+.b2-panel preferencesgroup > box > box > label.title, .b2-panel preferencesgroup > box > label.title,
+.b2-panel preferencesgroup .heading { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #898781; }
+.b2-panel preferencesgroup .description, .b2-panel preferencesgroup > box > box > label.description { font-size: 12px; color: #898781; }
+.b2-panel list.boxed-list, .b2-panel .boxed-list { background: #151515; border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 8px; box-shadow: none; }
+.b2-panel list.boxed-list > row, .b2-panel .boxed-list > row { background: transparent; min-height: 52px;
+    border-bottom: 1px solid rgba(255,255,255,0.10); box-shadow: none; }
+.b2-panel list.boxed-list > row:last-child { border-bottom: none; }
+.b2-panel list.boxed-list > row:hover { background: #1a1a19; }
+.b2-panel row label.title { font-size: 13px; font-weight: 500; color: #f0efec; }
+.b2-panel row label.subtitle { font-size: 11px; color: #898781; }
+.b2-panel switch { background: #1e1e1d; border: 1px solid rgba(255,255,255,0.10); border-radius: 11px; min-width: 38px; min-height: 22px; }
+.b2-panel switch:checked { background: #009300; border-color: #009300; }
+.b2-panel switch slider { background: #ffffff; border-radius: 8px; min-width: 16px; min-height: 16px; margin: 2px; box-shadow: none; }
+.b2-panel button { box-shadow: none; background-image: none; border-radius: 6px; background: #1a1a19; color: #f0efec;
+    border: 1px solid rgba(255,255,255,0.10); min-height: 28px; padding: 0 14px; font-size: 13px; }
+.b2-panel button:hover { background: #222221; }
+.b2-panel button.suggested-action { background: #2a78d6; border-color: #2a78d6; color: #fff; }
+.b2-panel button.destructive-action { background: rgba(208,59,59,0.14); border-color: rgba(208,59,59,0.30); color: #f47070; }
+.b2-panel entry, .b2-panel row.entry, .b2-panel spinbutton { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 6px; color: #f0efec; box-shadow: none; min-height: 30px; }
+.b2-panel textview, .b2-panel textview text { background: #0f0f0f; color: #d6d5cf; }
+.b2-panel stackswitcher.b2-seg { background: #151515; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; padding: 2px; }
+.b2-panel stackswitcher.b2-seg button { border: none; background: transparent; border-radius: 6px; min-height: 24px; padding: 0 22px;
+    color: #898781; font-weight: 600; }
+.b2-panel stackswitcher.b2-seg button:checked { background: #2a2a29; color: #f0efec; }
 .b2-panel-header { padding: 20px 0 16px 0; border-bottom: 1px solid rgba(255,255,255,0.10); }
 .b2-panel-title { font-size: 18px; font-weight: 600; color: #f0efec; }
 .b2-panel-sub { font-size: 12px; color: #898781; }

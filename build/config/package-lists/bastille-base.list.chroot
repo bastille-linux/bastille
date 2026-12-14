@@ -248,3 +248,4 @@ gir1.2-webkit-6.0
 bubblewrap
 xdg-dbus-proxy
 gstreamer1.0-plugins-good
+gir1.2-polkit-1.0

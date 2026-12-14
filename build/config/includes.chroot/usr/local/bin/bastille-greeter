@@ -63,7 +63,11 @@ button.pri { background: #2a78d6; border-color: #2a78d6; color: #fff; font-weigh
 button.pri:hover { background: #3385e3; }
 button.pri:disabled { opacity: 0.55; }
 button.ghost { background: rgba(21,21,21,0.72); min-height: 36px; padding: 0 12px; border-radius: 9px; }
-button.power { min-width: 40px; padding: 0 12px; }
+button.power { min-width: 52px; min-height: 52px; padding: 0; border-radius: 26px; background: #1e1e1d;
+               border: 1px solid rgba(255,255,255,0.14); }
+button.power:hover { background: #2a2a29; }
+button.power:active { background: #333332; }
+.plabel { font-size: 12px; color: #c3c2b7; }
 dropdown.lang button { background: rgba(21,21,21,0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
                        min-height: 36px; padding: 0 10px; box-shadow: none; color: #f0efec; font-size: 13px; }
 dropdown.userpick button { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
@@ -243,16 +247,20 @@ class GreeterWindow(Adw.ApplicationWindow):
         top.append(self.lang_drop)
         overlay.add_overlay(top)
 
-        # bottom-right: restart / power off
-        bar = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.END)
-        bar.set_margin_end(40); bar.set_margin_bottom(32)
-        for nm, tip, act in (("restart", "Restart", "reboot"), ("power", "Power off", "poweroff")):
-            b = Gtk.Button()
-            b.add_css_class("btn"); b.add_css_class("ghost"); b.add_css_class("power")
-            b.set_child(icon(nm, "#e6e5e0", 18))
-            b.set_tooltip_text(t(tip))
+        # bottom-centre: Restart / Shut Down — round buttons with a caption, like the macOS login window
+        bar = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
+        bar.set_margin_bottom(36)
+        for nm, label, act in (("restart", "Restart", "reboot"), ("power", "Shut Down", "poweroff")):
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            b = Gtk.Button(halign=Gtk.Align.CENTER)
+            b.add_css_class("btn"); b.add_css_class("power")
+            b.set_child(icon(nm, "#f0efec", 22))
+            b.set_tooltip_text(t(label))
             b.connect("clicked", lambda _b, a=act: power(a))
-            bar.append(b)
+            cap = Gtk.Label(label=t(label))
+            cap.add_css_class("plabel")
+            col.append(b); col.append(cap)
+            bar.append(col)
         overlay.add_overlay(bar)
         self.set_content(overlay)
 

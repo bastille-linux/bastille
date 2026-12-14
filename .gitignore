@@ -1,1 +1,4 @@
 /build/.bastille-build-state
+
+# built ISOs
+*.iso

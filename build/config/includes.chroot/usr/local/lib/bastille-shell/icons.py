@@ -124,22 +124,9 @@ def icon(name, color="#f4f6f5", size=16, stroke=1.8):
 
 
 def tile(kind, size=52):
-    """macOS-style rounded gradient tile with a white glyph."""
-    c1, c2 = TILES.get(kind, TILES["generic"])
-    glyph = PATHS[TILE_GLYPH.get(kind, "apps")]
-    stroke = "#2a2d31" if kind == "calendar" else "#ffffff"
-    px = size * 3
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 96 96">'
-           f'<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c1}"/>'
-           f'<stop offset="1" stop-color="{c2}"/></linearGradient></defs>'
-           f'<rect x="2" y="2" width="92" height="92" rx="22" fill="url(#g)"/>'
-           f'<rect x="2.5" y="2.5" width="91" height="91" rx="21.5" fill="none" stroke="#ffffff" stroke-opacity="0.28"/>'
-           f'<rect x="2" y="2" width="92" height="46" rx="22" fill="#ffffff" fill-opacity="0.10"/>'
-           f'<g transform="translate(19.5 21) scale(2.5)" fill="none" stroke="#000000" stroke-opacity="0.28" '
-           f'stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="{glyph}"/></g>'
-           f'<g transform="translate(18 18) scale(2.5)" fill="none" stroke="{stroke}" stroke-width="2.1" '
-           f'stroke-linecap="round" stroke-linejoin="round"><path d="{glyph}"/></g></svg>')
-    img = Gtk.Image.new_from_paintable(_texture(svg))
+    """Apple-style app icon (squircle, gradient, bold subject) — art lives in appicons.py."""
+    import appicons
+    img = Gtk.Image.new_from_paintable(_texture(appicons.svg(kind, size * 3)))
     img.set_pixel_size(size)
     img.set_halign(Gtk.Align.CENTER)
     img.set_valign(Gtk.Align.CENTER)

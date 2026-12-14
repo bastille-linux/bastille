@@ -126,7 +126,7 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
-          body_path: .github/release-notes-v1.5.0.md
+          body_path: .github/release-notes-v1.5.1.md
           draft: false
           files: |
             bastille-live-arm64.iso

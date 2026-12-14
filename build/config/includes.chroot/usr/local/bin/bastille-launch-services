@@ -9,14 +9,28 @@ case "${BASTILLE_WINDOW_MANAGER:-sway}" in
         ;;
 esac
 
+# ── Per-login fix-ups for configs copied from an older image ────────────────────
+# Older installs have a sway config without the include for Bastille's own fragments (so Settings
+# could not change the wallpaper) and whatever wallpaper was current when the home was created.
+cfg="$HOME/.config/sway/config"
+if [ -f "$cfg" ] && ! grep -qE '^include .*bastille/\*\.sway' "$cfg"; then
+    printf '\ninclude ~/.config/bastille/*.sway\n' >> "$cfg"
+fi
+mkdir -p "$HOME/.config/bastille"
+wall=$(sed -n 's/^output \* bg "\(.*\)" fill$/\1/p' "$HOME/.config/bastille/appearance.sway" 2>/dev/null | tail -n 1)
+[ -n "$wall" ] && [ -f "$wall" ] || wall=/usr/share/backgrounds/bastille/default.jpg
+swaymsg output '*' bg "$wall" fill >/dev/null 2>&1 || true
+
 # clipboard history for the launcher (notifications are served by bastille-shell)
 pgrep -f 'wl-paste.*cliphist' >/dev/null 2>&1 || {
     wl-paste --type text --watch cliphist store &
     wl-paste --type image --watch cliphist store &
 }
 
-# polkit agent
-pgrep -f lxpolkit >/dev/null 2>&1 || lxpolkit &
+# polkit agent: Bastille's own password sheet, falling back to lxpolkit if it can't start
+if ! pgrep -f bastille-polkit-agent >/dev/null 2>&1; then
+    ( bastille-polkit-agent || { pgrep -x lxpolkit >/dev/null 2>&1 || exec lxpolkit; } ) &
+fi
 
 # kanshi (display layout daemon)
 pgrep -x kanshi >/dev/null 2>&1 || kanshi &
