@@ -1089,6 +1089,359 @@ class RiceStorePanel(Gtk.Box):
         bg(work, done)
 
 
+def _slugify(text, fallback):
+    base = "".join(c if c.isalnum() else "-" for c in (text or "").strip().lower()).strip("-")
+    return base or fallback
+
+
+class StudioPanel(Gtk.Box):
+    """Shell Studio: user-scripted desktop sectors, saved as named layouts you
+    can switch between live. A plain, list-based editor for now — geometry as
+    numeric fields and a script per sector — ahead of the visual drag/resize
+    canvas; the data it writes (layout.json + one script per sector under
+    sectors.STUDIO_DIR) is exactly what that canvas will read and write too."""
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        import sectors
+        self.sec = sectors
+        self.sec.ensure_default_layout()
+        self.layout_name = self.sec.active_layout_name()
+        self.layout = self.sec.Layout.load(self.layout_name)
+        self.selected_id = None
+        self._geo_t = None
+
+        row = Gtk.Box(spacing=8)
+        self.layout_picker = Gtk.DropDown.new_from_strings(["Loading layouts…"])
+        self.layout_picker.set_hexpand(True)
+        self.layout_picker.connect("notify::selected", self._layout_picked)
+        row.append(self.layout_picker)
+        row.append(button("New", self.new_layout, "pri"))
+        row.append(button("Duplicate", self.duplicate_layout))
+        row.append(button("Delete", self.delete_layout, "dng"))
+        self.append(row)
+
+        actions = Gtk.Box(spacing=8)
+        actions.append(button("Use this layout", self.use_layout, "pri"))
+        self.append(actions)
+
+        self.status = label("", "b2-desc", wrap=True)
+        self.append(self.status)
+
+        self.list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.append(self.list_box)
+        self.append(button("Add sector", self.add_sector, "pri"))
+
+        self.editor_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.append(self.editor_box)
+
+        self._refresh_layout_picker()
+        self._refresh_list()
+        self._status()
+
+    # layouts -----------------------------------------------------------------
+    def _layouts(self):
+        return self.sec.list_layouts()
+
+    def _refresh_layout_picker(self, select_name=None):
+        names = self._layouts()
+        active = self.sec.active_layout_name()
+        if select_name:
+            self.layout_name = select_name
+        if self.layout_name not in names:
+            self.layout_name = active if active in names else (names[0] if names else self.sec.DEFAULT_LAYOUT)
+        display = [n + ("  ·  Active" if n == active else "") for n in names]
+        self.layout_picker.set_model(Gtk.StringList.new(display or ["No layouts"]))
+        idx = names.index(self.layout_name) if self.layout_name in names else 0
+        self.layout_picker.set_selected(idx)
+        self.layout = self.sec.Layout.load(self.layout_name)
+
+    def _layout_picked(self, dropdown, _prop):
+        names = self._layouts()
+        idx = dropdown.get_selected()
+        if idx < len(names) and names[idx] != self.layout_name:
+            self.layout_name = names[idx]
+            self.layout = self.sec.Layout.load(self.layout_name)
+            self.selected_id = None
+            self._refresh_list()
+            self._refresh_editor()
+            self._status()
+
+    def _status(self, message=None):
+        if message:
+            self.status.set_text(message)
+            return
+        active = self.sec.active_layout_name()
+        tag = "active now" if self.layout_name == active else "not active — Use this layout to switch to it live"
+        self.status.set_text(f"Editing “{self.layout_name}” ({tag}).")
+
+    def use_layout(self):
+        try:
+            self.sec.set_active_layout_name(self.layout_name)
+            system.spawn(["bastille-shell", "--switch-layout", self.layout_name])
+            self._refresh_layout_picker(self.layout_name)
+            self._status("Switched the live desktop to this layout.")
+        except Exception as e:
+            self._status(f"Could not switch layout: {e}")
+
+    def _name_dialog(self, heading, body, default, on_accept):
+        dlg = Adw.MessageDialog.new(self.get_root())
+        dlg.set_heading(heading)
+        dlg.set_body(body)
+        entry = Gtk.Entry()
+        entry.set_text(default)
+        entry.set_activates_default(True)
+        dlg.set_extra_child(entry)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("ok", "OK")
+        dlg.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+
+        def response(dialog, response_id):
+            if response_id == "ok":
+                try:
+                    on_accept(entry.get_text())
+                except Exception as e:
+                    self._status(f"Could not complete: {e}")
+            dialog.close()
+
+        dlg.connect("response", response)
+        dlg.present()
+        entry.grab_focus()
+
+    def _unique_layout_name(self, wanted):
+        base = _slugify(wanted, "layout")
+        names = self._layouts()
+        candidate, n = base, 1
+        while candidate in names:
+            n += 1
+            candidate = f"{base}-{n}"
+        return candidate
+
+    def new_layout(self):
+        self._name_dialog("Create a layout", "Starts empty — add sectors once it is created. "
+                          "Letters, numbers and dashes only; anything else is dropped.",
+                          "New layout", self._create_layout)
+
+    def _create_layout(self, name):
+        candidate = self._unique_layout_name(name)
+        self.sec.Layout(candidate, []).save()
+        self._refresh_layout_picker(candidate)
+        self.selected_id = None
+        self._refresh_list()
+        self._refresh_editor()
+        self._status(f"Created “{candidate}”. Add sectors, then Use this layout when ready.")
+
+    def duplicate_layout(self):
+        self._name_dialog("Duplicate layout", f"Copy “{self.layout_name}” into a new layout.",
+                          self.layout_name + "-copy", self._do_duplicate)
+
+    def _do_duplicate(self, name):
+        candidate = self._unique_layout_name(name)
+        self.sec.duplicate_layout(self.layout_name, candidate)
+        self._refresh_layout_picker(candidate)
+        self.selected_id = None
+        self._refresh_list()
+        self._refresh_editor()
+        self._status(f"Duplicated into “{candidate}”.")
+
+    def delete_layout(self):
+        if self.layout_name == self.sec.DEFAULT_LAYOUT:
+            self._status("The default layout can’t be deleted.")
+            return
+        try:
+            self.sec.delete_layout(self.layout_name)
+            self._refresh_layout_picker(self.sec.DEFAULT_LAYOUT)
+            self.selected_id = None
+            self._refresh_list()
+            self._refresh_editor()
+            self._status("Layout deleted.")
+        except Exception as e:
+            self._status(f"Could not delete layout: {e}")
+
+    # sectors -------------------------------------------------------------------
+    def _spec(self):
+        return next((s for s in self.layout.sectors if s.id == self.selected_id), None)
+
+    def _refresh_list(self):
+        child = self.list_box.get_first_child()
+        while child:
+            self.list_box.remove(child)
+            child = self.list_box.get_first_child()
+        if not self.layout.sectors:
+            self.list_box.append(label("No sectors yet in this layout.", "b2-desc"))
+            return
+        for spec in self.layout.sectors:
+            row = Row("layers", "" if spec.enabled else "dng", spec.title,
+                      f"x={spec.x:.2f} y={spec.y:.2f} w={spec.w:.2f} h={spec.h:.2f} · rotation {spec.rotation}°"
+                      + ("" if spec.enabled else " · disabled"))
+            row.append(toggle(spec.enabled, lambda on, s=spec: self._toggle_sector(s, on)))
+            row.append(button("Edit", lambda _b=None, s=spec: self._select(s.id)))
+            row.append(button("Remove", lambda _b=None, s=spec: self._remove_sector(s.id), "dng"))
+            self.list_box.append(row)
+
+    def _toggle_sector(self, spec, on):
+        spec.enabled = bool(on)
+        self.layout.save()
+        self._maybe_reload_layout()
+        self._refresh_list()
+
+    def _remove_sector(self, sector_id):
+        self.layout.remove_sector(sector_id)
+        self.layout.save()
+        if self.selected_id == sector_id:
+            self.selected_id = None
+            self._refresh_editor()
+        self._refresh_list()
+        self._maybe_reload_layout()
+
+    def add_sector(self):
+        self._name_dialog("Add a sector", "A sector is a scripted desktop panel. You can edit its "
+                          "position and script right after creating it.", "New sector", self._create_sector)
+
+    def _create_sector(self, title):
+        spec = self.layout.add_sector(title=title.strip() or "Sector")
+        self.layout.save()
+        self._refresh_list()
+        self._select(spec.id)
+        self._maybe_reload_layout()
+        self._status(f"Added “{spec.title}”. Edit its position and script below.")
+
+    def _select(self, sector_id):
+        self.selected_id = sector_id
+        self._refresh_editor()
+
+    # per-sector editor -----------------------------------------------------
+    def _refresh_editor(self):
+        child = self.editor_box.get_first_child()
+        while child:
+            self.editor_box.remove(child)
+            child = self.editor_box.get_first_child()
+        spec = self._spec()
+        if not spec:
+            return
+        self.editor_box.append(label(f"EDITING: {spec.title}".upper(), "b2-section-title"))
+        self.editor_box.append(label("Position and size as fractions of your monitor (0.00–1.00). "
+                                     "Rotation is stored now and will render once a future update adds it.",
+                                     "b2-desc", wrap=True))
+
+        geo = Gtk.Box(spacing=12)
+        fields = [("X", "x", spec.x, 0.0, 0.98), ("Y", "y", spec.y, 0.0, 0.98),
+                  ("W", "w", spec.w, 0.02, 1.0), ("H", "h", spec.h, 0.02, 1.0)]
+        for title, field, value, lo, hi in fields:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            box.append(label(title, "b2-desc"))
+            box.append(self._geo_spin(value, lo, hi, field))
+            geo.append(box)
+        rot_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        rot_box.append(label("Rotation", "b2-desc"))
+        rotations = [0, 90, 180, 270]
+        rot_box.append(select([f"{r}°" for r in rotations], rotations.index(spec.rotation),
+                              lambda i: self._set_geo("rotation", rotations[i])))
+        geo.append(rot_box)
+        self.editor_box.append(geo)
+
+        self.script_tv = Gtk.TextView()
+        self.script_tv.set_monospace(True)
+        self.script_tv.set_top_margin(10)
+        self.script_tv.set_bottom_margin(10)
+        self.script_tv.set_left_margin(12)
+        self.script_tv.set_right_margin(12)
+        sw = Gtk.ScrolledWindow()
+        sw.set_min_content_height(280)
+        sw.set_child(self.script_tv)
+        sw.add_css_class("b2-card")
+        self.editor_box.append(sw)
+        self._load_script()
+
+        bar = Gtk.Box(spacing=8)
+        self.editor_msg = label("", "b2-desc")
+        self.editor_msg.set_hexpand(True)
+        bar.append(self.editor_msg)
+        bar.append(button("Revert", self._load_script))
+        bar.append(button("Save & reload", self._save_script, "pri"))
+        self.editor_box.append(bar)
+
+    def _geo_spin(self, value, lo, hi, field):
+        adj = Gtk.Adjustment(value=value, lower=lo, upper=hi, step_increment=0.01, page_increment=0.1)
+        sp = Gtk.SpinButton(adjustment=adj, digits=2, climb_rate=0.01)
+        sp.set_valign(Gtk.Align.CENTER)
+        sp.connect("value-changed", lambda s: self._set_geo(field, s.get_value()))
+        return sp
+
+    def _set_geo(self, field, value):
+        spec = self._spec()
+        if not spec:
+            return
+        kwargs = dict(title=spec.title, x=spec.x, y=spec.y, w=spec.w, h=spec.h,
+                      rotation=spec.rotation, enabled=spec.enabled, script=spec.script)
+        kwargs[field] = value
+        idx = self.layout.sectors.index(spec)
+        self.layout.sectors[idx] = self.sec.SectorSpec(spec.id, **kwargs)
+        self._debounce_geo()
+
+    def _debounce_geo(self):
+        if self._geo_t:
+            GLib.source_remove(self._geo_t)
+
+        def commit():
+            self.layout.save()
+            self._refresh_list()
+            # A geometry change needs the sector's window rebuilt at its new
+            # position/size, not just its script re-run — reload_sector()
+            # only does the latter, so this needs the whole-layout reload.
+            self._maybe_reload_layout()
+            self._geo_t = None
+            return False
+        self._geo_t = GLib.timeout_add(350, commit)
+
+    def _script_path(self):
+        spec = self._spec()
+        return self.layout.script_path(spec) if spec else None
+
+    def _load_script(self, *_):
+        path = self._script_path()
+        if not path:
+            return
+        try:
+            with open(path) as f:
+                text = f.read()
+        except OSError:
+            text = self.sec.SECTOR_TEMPLATE
+        self.script_tv.get_buffer().set_text(text)
+        self.editor_msg.set_text("")
+
+    def _save_script(self, *_):
+        path = self._script_path()
+        spec = self._spec()
+        if not path or not spec:
+            return
+        b = self.script_tv.get_buffer()
+        text = b.get_text(b.get_start_iter(), b.get_end_iter(), True)
+        try:
+            compile(text, path, "exec")
+        except SyntaxError as e:
+            self.editor_msg.set_text(f"Not saved — syntax error: {e}")
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path):
+            shutil.copy2(path, path + ".bak")
+        with open(path, "w") as f:
+            f.write(text)
+        self._maybe_reload_layout(spec.id)
+        if self.layout_name == self.sec.active_layout_name():
+            self.editor_msg.set_text("Saved and reloaded on the live desktop. Previous version kept as .bak.")
+        else:
+            self.editor_msg.set_text("Saved. Use “Use this layout” to see it live.")
+
+    def _maybe_reload_layout(self, sector_id=None):
+        if self.layout_name != self.sec.active_layout_name():
+            return
+        cmd = ["bastille-shell", "--reload-sectors"]
+        if sector_id:
+            cmd.append(sector_id)
+        system.spawn(cmd)
+
+
 class AppearancePage(Page):
     def __init__(self):
         super().__init__("Appearance", "Colours, windows, wallpaper and your own config files")
@@ -1166,6 +1519,17 @@ class AppearancePage(Page):
         restart = Row("refresh", "", "Restart shell", "Reloads the menu bar and dock (needed after editing the shell style)")
         restart.append(button("Restart", lambda: bg(lambda: sh("pkill -x bastille-shell; sleep 0.5; setsid bastille-shell >/dev/null 2>&1 &"))))
         self.section("Shell", restart)
+
+        # Shell Studio: user-placed, user-scripted desktop sectors, saved as
+        # named layouts you can switch live. Sits alongside Rices rather than
+        # replacing it — Rices still covers the window manager, terminal and
+        # raw config files a layout runs on top of.
+        self.add(label("SHELL STUDIO", "b2-section-title"))
+        self.add(label("Add your own scripted panels to the desktop — a clock, a system monitor, anything you "
+                       "can write — and arrange them as named layouts you can switch between on demand. "
+                       "A sector's script runs with the same access as the shell itself, so only add sectors "
+                       "you wrote or trust.", "b2-desc", wrap=True))
+        self.add(StudioPanel())
 
         # Rices
         rices_title = label("RICES", "b2-section-title")
