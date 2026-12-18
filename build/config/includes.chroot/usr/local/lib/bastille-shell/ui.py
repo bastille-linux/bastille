@@ -66,6 +66,59 @@ def layer_window(app, edge_anchors, layer=LS.Layer.TOP, exclusive=0, kb=LS.Keybo
     return win
 
 
+def positioned_window(app, x, y, width, height, layer=LS.Layer.TOP, title="Bastille Sector"):
+    """A free-floating panel at an explicit pixel position (x, y from the primary
+    monitor's top-left corner) and an explicit size. Used by Shell Studio sectors,
+    which — unlike the bar and dock — are not anchored to a single screen edge.
+
+    True arbitrary placement needs Wayland layer-shell, where the surface is
+    anchored top-left and nudged into place with margins. Under an X11 window
+    manager this falls back to the nearest screen corner, reusing the same
+    DOCK-hint technique as the bar/dock in `layer_window` above: the sector still
+    appears, at the right size, but may not sit at the exact pixel position
+    requested, and a tiling X11 window manager may still need a floating rule for
+    its title to keep it from being tiled like an ordinary window.
+    """
+    win = Gtk.Window(application=app)
+    win.add_css_class("shell")
+    win.add_css_class("sector")
+    win.set_title(title)
+    win.set_decorated(False)
+    win.set_default_size(max(1, int(width)), max(1, int(height)))
+    display = Gdk.Display.get_default()
+    backend = display.get_name().lower() if display else ""
+    if not backend.startswith("wayland"):
+        try:
+            win.set_keep_above(True)
+        except Exception:
+            pass
+        win.set_resizable(False)
+        try:
+            win.set_type_hint(Gdk.WindowTypeHint.DOCK)
+            win.set_skip_taskbar_hint(True)
+            win.set_skip_pager_hint(True)
+        except Exception:
+            pass
+        try:
+            monitors = display.get_monitors() if display else None
+            monitor = monitors.get_item(0) if monitors and monitors.get_n_items() else None
+            geometry = monitor.get_geometry() if monitor else None
+            mon_w, mon_h = (geometry.width, geometry.height) if geometry else (1280, 800)
+        except Exception:
+            mon_w, mon_h = 1280, 800
+        win.set_halign(Gtk.Align.START if x < mon_w / 2 else Gtk.Align.END)
+        win.set_valign(Gtk.Align.START if y < mon_h / 2 else Gtk.Align.END)
+        return win
+    LS.init_for_window(win)
+    LS.set_layer(win, layer)
+    for edge in (LS.Edge.TOP, LS.Edge.BOTTOM, LS.Edge.LEFT, LS.Edge.RIGHT):
+        LS.set_anchor(win, edge, edge in (LS.Edge.TOP, LS.Edge.LEFT))
+    LS.set_margin(win, LS.Edge.TOP, max(0, int(y)))
+    LS.set_margin(win, LS.Edge.LEFT, max(0, int(x)))
+    LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
+    return win
+
+
 def clear_children(box):
     c = box.get_first_child()
     while c:

@@ -33,6 +33,7 @@ from center import ControlCenter, NotificationCenter, Toasts  # noqa: E402
 from launcher import Launcher  # noqa: E402
 from menus import AppleMenu  # noqa: E402
 from notifyd import Notifyd  # noqa: E402
+from sectors import SectorHost  # noqa: E402
 from theme import CSS  # noqa: E402
 
 APP_ID = "org.bastilleos.Shell"
@@ -71,12 +72,14 @@ class Shell(Gtk.Application):
         self.notifyd.dnd = system.state_load("dnd.json", {}).get("on", False)
         self.bar = Bar(self, self)
         self.dock = Dock(self, self)
+        self.studio = SectorHost(self, self)
         self.launcher = Launcher(self, self)
         self.nc = NotificationCenter(self, self)
         self.cc = ControlCenter(self, self)
         self.apple = AppleMenu(self, self)
         self.bar.win.present()
         self.dock.win.present()
+        self.studio.start()
         self.ready = True
         self.sync()
         if system.window_manager() in ("sway", "i3"):
@@ -130,6 +133,14 @@ class Shell(Gtk.Application):
                              args[3] if len(args) > 3 else "")
         elif a == "--close":
             self.close_panels()
+        elif a == "--reload-sectors":
+            if len(args) > 1:
+                self.studio.reload_sector(args[1])
+            else:
+                self.studio.reload()
+        elif a == "--switch-layout":
+            if len(args) > 1:
+                self.studio.switch_layout(args[1])
 
     def do_activate(self):
         pass
