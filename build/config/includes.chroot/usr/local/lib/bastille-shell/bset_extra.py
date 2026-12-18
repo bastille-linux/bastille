@@ -25,7 +25,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 import bdesign as bd
 import i18n
 import system
-from bdesign import Page, Row, badge, bg, button, label, read, select, sh, slider, toggle
+from bdesign import Page, Row, badge, bg, button, label, read, section, select, sh, slider, toggle
 from bset_pages import CONFIG_DIR, logview, pk, swaymsg, write_sway_input
 
 CFG = os.path.expanduser("~/.config")

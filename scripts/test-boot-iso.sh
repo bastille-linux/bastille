@@ -21,7 +21,7 @@ done
 [ -f "$ISO" ] || { echo "no such ISO: $ISO" >&2; exit 2; }
 
 WORK=$(mktemp -d)
-trap 'kill "$QPID" 2>/dev/null || true; [ -n "$KEEP" ] && mkdir -p "$KEEP" && cp -f "$WORK"/serial.log "$WORK"/*.png "$KEEP"/ 2>/dev/null || true; rm -rf "$WORK"' EXIT
+trap 'kill "$QPID" 2>/dev/null || true; [ -n "$KEEP" ] && mkdir -p "$KEEP" && cp -f "$WORK"/serial.log "$WORK"/*.png "$WORK"/qemu.log "$KEEP"/ 2>/dev/null || true; rm -rf "$WORK"' EXIT
 QPID=""
 
 case "$ISO" in
@@ -47,13 +47,26 @@ INITRD=$(list_live | grep '^initrd' | head -n 1)
 extract "$VMLINUZ" vmlinuz; extract "$INITRD" initrd.img
 
 # ── machine ──
-case "$(uname -s)" in
-    Darwin) ACCEL="-accel hvf" ;;
-    *) if [ -w /dev/kvm ]; then ACCEL="-accel kvm"; else ACCEL="-accel tcg"; fi ;;
+# HVF only accelerates the host's own CPU architecture (e.g. arm64 on Apple Silicon).
+# Booting an ISO of the other architecture there must fall back to tcg (slow, but correct) —
+# qemu-system-x86_64 on an Apple Silicon Mac has no hvf accelerator at all.
+HOST_ARCH=$(uname -m)
+case "$(uname -s)/$HOST_ARCH/$ARCH" in
+    Darwin/arm64/arm64)  ACCEL="-accel hvf" ;;
+    Darwin/x86_64/amd64) ACCEL="-accel hvf" ;;
+    Darwin/*)             ACCEL="-accel tcg" ;;
+    */*) if [ -w /dev/kvm ]; then ACCEL="-accel kvm"; else ACCEL="-accel tcg"; fi ;;
 esac
 CPU="-cpu max"; [ "$ACCEL" = "-accel hvf" ] && CPU="-cpu host"; [ "$ACCEL" = "-accel kvm" ] && CPU="-cpu host"
 SERIAL="$WORK/serial.log"
-CMDLINE="boot=live components username=user net.ifnames=0 biosdevname=0 bastille.selftest=poweroff"
+# Keep in sync with build/auto/config's --bootappend-live hardening flags: this harness
+# boots the extracted kernel+initrd directly (so it can add bastille.selftest), bypassing
+# the ISO's own bootloader entry — which means none of the real cmdline reaches the kernel
+# unless we add it here too. persistence/persistence-encryption are left out: no USB media.
+CMDLINE="boot=live components username=user net.ifnames=0 biosdevname=0 bastille.selftest=poweroff \
+apparmor=1 security=apparmor lockdown=confidentiality mitigations=auto,nosmt spectre_v2=on \
+spec_store_bypass_disable=on init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 \
+module.sig_enforce=1 vsyscall=none ipv6.disable=1"
 
 if [ "$ARCH" = arm64 ]; then
     FW=""

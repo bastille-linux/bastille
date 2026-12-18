@@ -6,6 +6,33 @@ grep -q 'bastille.selftest' /proc/cmdline 2>/dev/null || exit 0
 LOG=/var/log/bastille-selftest.log
 say() { echo "BASTILLE-SELFTEST: $*" | tee -a "$LOG" > /dev/console 2>/dev/null; }
 
+# Root-only hardening checks: these need privileges the desktop user running selftest.py
+# does not have (CAP_NET_ADMIN for nft, root for aa-status and the USBGuard PID file), so
+# they run here, not in the Python checks.
+if nft list ruleset 2>/dev/null | grep -qE 'hook (input|output)'; then
+    if nft list ruleset 2>/dev/null | grep -E 'hook (input|output)' | grep -qv 'policy drop'; then
+        say "hardening.killswitch-default-drop: FAIL a filter chain is not policy drop"
+    else
+        say "hardening.killswitch-default-drop: PASS"
+    fi
+else
+    say "hardening.killswitch-default-drop: FAIL no input/output filter chain loaded"
+fi
+
+if rc-service usbguard status 2>&1 | grep -qi started; then
+    say "hardening.usbguard-running: PASS"
+else
+    say "hardening.usbguard-running: FAIL $(rc-service usbguard status 2>&1 | tr '\n' ' ')"
+fi
+
+n=$(aa-status --enforced 2>/dev/null || echo 0)
+case "$n" in ''|*[!0-9]*) n=0 ;; esac
+if [ "$n" -gt 0 ]; then
+    say "hardening.apparmor-enforcing: PASS $n profile(s) enforced"
+else
+    say "hardening.apparmor-enforcing: FAIL 0 profiles enforced"
+fi
+
 user=$(awk -F: '$3>=1000 && $3<60000 && $1!="nobody" {print $1; exit}' /etc/passwd)
 uid=$(id -u "$user" 2>/dev/null)
 [ -n "$uid" ] || { say "FAIL no desktop user"; say "DONE 0/1"; exit 1; }
