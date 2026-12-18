@@ -245,5 +245,90 @@ def _():
     return nft, ""
 
 
+# ── hardening (must be true, not just configured) ───────────────────────────
+
+@check("hardening.boot-cmdline")
+def _():
+    try:
+        cmdline = open("/proc/cmdline").read()
+    except OSError:
+        return False, "cannot read /proc/cmdline"
+    want = ["lockdown=confidentiality", "mitigations=auto", "init_on_alloc=1", "init_on_free=1",
+            "module.sig_enforce=1", "ipv6.disable=1"]
+    missing = [w for w in want if w not in cmdline]
+    return not missing, "missing: " + ", ".join(missing) if missing else "all present"
+
+
+@check("hardening.sysctl-applied")
+def _():
+    want = {
+        "kernel/kptr_restrict": "2",
+        "kernel/dmesg_restrict": "1",
+        "kernel/yama/ptrace_scope": "3",
+        "net/ipv6/conf/all/disable_ipv6": "1",
+        "net/ipv4/conf/all/rp_filter": "1",
+        "net/ipv4/tcp_timestamps": "0",
+        "fs/suid_dumpable": "0",
+    }
+    bad = []
+    for path, expect in want.items():
+        try:
+            got = open(f"/proc/sys/{path}").read().strip()
+        except OSError:
+            bad.append(f"{path}=<missing>")
+            continue
+        if got != expect:
+            bad.append(f"{path}={got} (want {expect})")
+    return not bad, "; ".join(bad)
+
+
+@check("hardening.apparmor-enforcing")
+def _():
+    try:
+        enabled = open("/sys/module/apparmor/parameters/enabled").read().strip()
+    except OSError:
+        return False, "apparmor module not loaded"
+    if enabled != "Y":
+        return False, "apparmor disabled"
+    rc, out = run(["aa-status", "--enforced"])
+    try:
+        n = int(out.strip().splitlines()[-1]) if rc == 0 and out.strip() else 0
+    except ValueError:
+        n = 0
+    return n > 0, f"{n} profile(s) enforced"
+
+
+@check("hardening.usbguard-running")
+def _():
+    rc, out = run(["rc-service", "usbguard", "status"], 10)
+    return rc == 0 or "started" in out, out.strip()
+
+
+@check("hardening.killswitch-default-drop")
+def _():
+    rc, out = run(["nft", "list", "ruleset"], 10)
+    if rc != 0:
+        return False, "nft list ruleset failed"
+    chains = [l for l in out.splitlines() if "hook input" in l or "hook output" in l]
+    bad = [l.strip() for l in chains if "policy drop" not in l]
+    return bool(chains) and not bad, "no default-drop chain" if not chains else "; ".join(bad)
+
+
+@check("hardening.no-ipv6-route")
+def _():
+    rc, out = run(["ip", "-6", "route", "show"])
+    return (rc != 0) or (out.strip() == ""), out.strip().splitlines()[0] if out.strip() else "no IPv6 routes"
+
+
+@check("hardening.lockout-wipe-renders")
+def _():
+    sys.path.insert(0, "/usr/local/lib/bastille-shell")
+    import authpolicy as ap
+    p = ap.normalize({"lockout": {"enabled": True, "action": "wipe", "max_failures": 5}})
+    files = ap.render(p)
+    greetd = files["/etc/pam.d/greetd"]
+    return (ap.FAIL_HOOK in greetd) and (p["lockout"]["action"] == "wipe"), "wipe wired into PAM hook"
+
+
 print(f"BASTILLE-SELFTEST: DONE {sum(RESULTS)}/{len(RESULTS)}", flush=True)
 sys.exit(0 if all(RESULTS) else 1)

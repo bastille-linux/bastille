@@ -30,7 +30,7 @@ DEFAULT_POLICY = {
     # reprompt: always | keep   (polkit's "keep" window is fixed at about five minutes)
     "admin": {"reprompt": "keep"},
     # Failure handling for sign-in and sudo.
-    # action: delay | lock-account | logout | reboot | poweroff
+    # action: delay | lock-account | logout | reboot | poweroff | wipe
     "lockout": {
         "enabled": True,
         "max_failures": 5,
@@ -44,9 +44,12 @@ DEFAULT_POLICY = {
 REPROMPT_SUDO = ("always", "minutes", "session")
 REPROMPT_ADMIN = ("always", "keep")
 LOGIN_METHODS = ("pin-or-password", "password")
-LOCKOUT_ACTIONS = ("delay", "lock-account", "logout", "reboot", "poweroff")
+LOCKOUT_ACTIONS = ("delay", "lock-account", "logout", "reboot", "poweroff", "wipe")
 # Actions that act on the machine rather than only the account. They need a hook.
-HOOK_ACTIONS = ("logout", "reboot", "poweroff")
+HOOK_ACTIONS = ("logout", "reboot", "poweroff", "wipe")
+# "wipe" destroys key material (not the hardware) via the same script the duress PIN
+# uses, then powers off. It is a data-destruction tier only: opt-in, never the default.
+WIPE_SCRIPT = "/etc/bastille/actions/wipe-keys.sh"
 
 LIMITS = {"minutes": (1, 240), "max_failures": (3, 20), "window_s": (60, 86400), "unlock_s": (30, 86400)}
 
@@ -106,6 +109,12 @@ def warnings(policy):
         out.append("Locking root can lock you out of administration: keep a recovery USB handy.")
     if p["lockout"]["action"] in ("reboot", "poweroff"):
         out.append("Anyone who can type wrong passwords can force this machine to shut down or restart.")
+    if p["lockout"]["action"] == "wipe":
+        out.append(
+            "Anyone who can type wrong passwords can trigger key destruction (WireGuard/GPG/profile "
+            "keys, duress config) — this is irreversible and makes encrypted data unrecoverable. "
+            "It does not touch the hardware or the disk's bulk data, only key material."
+        )
     return out
 
 

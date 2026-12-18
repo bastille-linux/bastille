@@ -47,6 +47,15 @@ def main():
     if failures(user) + 1 < lo["max_failures"]:
         return
     log(f"{lo['max_failures']} failed attempts for {user} via {service}: {lo['action']}")
+    if lo["action"] == "wipe":
+        # Destroy key material first (foreground: must finish before poweroff), then power off.
+        try:
+            subprocess.run([ap.WIPE_SCRIPT], timeout=60)
+        except Exception:  # noqa: BLE001
+            pass
+        subprocess.Popen(["/sbin/poweroff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return
     cmds = {
         "logout": ["loginctl", "terminate-user", user],
         "reboot": ["/sbin/reboot"],

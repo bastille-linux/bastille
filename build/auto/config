@@ -48,6 +48,6 @@ lb config noauto \
   --iso-application "Bastille" \
   --iso-publisher "Bastille Project" \
   --iso-volume "BASTILLE" \
-  --bootappend-live "boot=live components quiet splash username=user net.ifnames=0 biosdevname=0 persistence persistence-encryption=luks" \
+  --bootappend-live "boot=live components quiet splash username=user net.ifnames=0 biosdevname=0 persistence persistence-encryption=luks apparmor=1 security=apparmor lockdown=confidentiality mitigations=auto,nosmt spectre_v2=on spec_store_bypass_disable=on init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 module.sig_enforce=1 vsyscall=none ipv6.disable=1" \
   --debootstrap-options "--exclude=systemd-sysv" \
   "${@}"

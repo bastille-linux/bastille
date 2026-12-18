@@ -34,10 +34,15 @@ assert any("authfail" in l for l in lines) and any("authsucc" in l for l in line
 assert "pam_exec" not in g  # lock-account needs no hook
 
 # machine-level actions add the hook and skip two modules on success
-for act in ("logout", "reboot", "poweroff"):
+for act in ("logout", "reboot", "poweroff", "wipe"):
     g = ap.render_greetd_pam(ap.normalize({"lockout": {"action": act}}))
     assert "pam_exec.so quiet /usr/local/sbin/bastille-authfail" in g
     assert "success=2" in g
+
+# wipe is opt-in and must warn loudly; it must never be reachable from an unknown action
+w = ap.warnings(ap.normalize({"lockout": {"action": "wipe"}}))
+assert any("irreversible" in x for x in w)
+assert ap.normalize({"lockout": {"action": "not-a-real-action"}})["lockout"]["action"] != "not-a-real-action"
 
 # password-only removes duress; lockout off is the stock stack
 assert "pam_thl_duress" not in ap.render_greetd_pam(ap.normalize({"login": {"method": "password"}}))

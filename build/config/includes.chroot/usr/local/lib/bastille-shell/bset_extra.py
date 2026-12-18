@@ -1829,7 +1829,8 @@ class SignInLockoutPage(Page):
     LOCKS = [("30 seconds", 30), ("10 minutes", 600), ("1 hour", 3600), ("24 hours", 86400)]
     ACTIONS = [("Pause sign-in briefly", "delay"), ("Lock the account for a while", "lock-account"),
                ("Log the user out", "logout"), ("Restart the computer", "reboot"),
-               ("Power off the computer", "poweroff")]
+               ("Power off the computer", "poweroff"),
+               ("Destroy keys and power off (irreversible)", "wipe")]
 
     def __init__(self):
         super().__init__("Sign-in & Lockout", "What Bastille asks for, how often, and what happens after wrong passwords")
