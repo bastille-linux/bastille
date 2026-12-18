@@ -57,6 +57,21 @@ xdotool
 x11-utils
 hyprland/trixie-backports
 
+# More window managers (registry: /usr/share/bastille/wm/registry.json). Wayland: labwc, wayfire.
+# X11: openbox, bspwm (+sxhkd), awesome, herbstluftwm, icewm, fluxbox, spectrwm; feh sets their wallpaper.
+labwc
+wayfire
+openbox
+bspwm
+sxhkd
+awesome
+herbstluftwm
+icewm
+fluxbox
+spectrwm
+feh
+wlrctl
+
 # Per-rice terminal choices (foot remains the default and is used by Sway).
 alacritty
 kitty

@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "paper-shell",
+      "name": "Paper",
+      "kind": "shell",
+      "author": "Bastille",
+      "description": "A light menu bar and dock for the Bastille shell.",
+      "files": {
+        ".config/bastille/user.css": "cef5e4349066e5db46b8becd9c396eae9fc3db9fa2d59b633562a93b4cfb6141"
+      }
+    },
+    {
+      "id": "glass-shell",
+      "name": "Glass",
+      "kind": "shell",
+      "author": "Bastille",
+      "description": "A translucent floating dock and a slim bar.",
+      "files": {
+        ".config/bastille/user.css": "89778b72aeeec279d3479cf3618d96ac52c781f2a7ba94d54e6b320cd002ef51"
+      }
+    },
+    {
+      "id": "foot-solarized",
+      "name": "foot \u00b7 Solarized Dark",
+      "kind": "terminal",
+      "author": "Bastille",
+      "terminal": "foot",
+      "description": "Solarized Dark colours for the foot terminal.",
+      "files": {
+        ".config/foot/foot.ini": "25b75329fcacadb6f9201c1780f2505d8c7f0186fd27e615aa2eeb661190c0e6"
+      }
+    },
+    {
+      "id": "kitty-nord",
+      "name": "Kitty \u00b7 Nord",
+      "kind": "terminal",
+      "author": "Bastille",
+      "terminal": "kitty",
+      "description": "Nord colours for Kitty.",
+      "files": {
+        ".config/kitty/kitty.conf": "adb7833d4c40f0a84fedda1ef8e78337ec5ffd0a01137e08eba86acf77c4f9e7"
+      }
+    },
+    {
+      "id": "sway-quiet",
+      "name": "Sway \u00b7 Quiet",
+      "kind": "rice",
+      "author": "Bastille",
+      "window_manager": "sway",
+      "description": "Bastille's Sway setup with no gaps and thicker borders.",
+      "files": {
+        ".config/sway/config": "3906fa8ce9e973d10c2d87e56d5566174f4020377c7bc03d290e938954c8d0ef"
+      }
+    },
+    {
+      "id": "labwc-default",
+      "name": "labwc \u00b7 Default",
+      "kind": "rice",
+      "author": "Bastille",
+      "window_manager": "labwc",
+      "description": "Bastille's labwc setup: a stacking Wayland compositor with the same keys as Sway.",
+      "files": {
+        ".config/labwc/rc.xml": "78581a716ecfd0b1ba107eae3bac51958a5806f59422e44478693074433ed3ef"
+      }
+    },
+    {
+      "id": "openbox-default",
+      "name": "Openbox \u00b7 Default",
+      "kind": "rice",
+      "author": "Bastille",
+      "window_manager": "openbox",
+      "description": "Bastille's Openbox setup: a classic lightweight X11 window manager.",
+      "files": {
+        ".config/openbox/rc.xml": "6e740734c1918fb93b763a754a76afd74365aedff463b3e10d313e8f5afc46d3"
+      }
+    }
+  ]
+}

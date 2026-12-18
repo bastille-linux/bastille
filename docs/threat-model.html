@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Threat Model — Bastille</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -262,6 +267,8 @@ footer {
   *, *::before, *::after { transition: none !important; }
 }
 </style>
+</head>
+<body>
 
 <nav>
   <div class="nav-inner">
@@ -283,11 +290,13 @@ footer {
       Bastille
     </a>
     <ul class="nav-links">
+      <li><a href="documentation.html">Docs</a></li>
+      <li><a href="whats-new.html">What's New</a></li>
       <li><a href="features.html">Features</a></li>
       <li><a href="threat-model.html" class="active">Threat model</a></li>
       <li><a href="build.html">Build</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille" target="_blank" rel="noopener">Source</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener" class="nav-cta">GitHub →</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille" target="_blank" rel="noopener">Source</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/releases" target="_blank" rel="noopener" class="nav-cta">GitHub →</a></li>
     </ul>
   </div>
 </nav>
@@ -295,84 +304,29 @@ footer {
 <section class="page-hero">
   <div class="inner">
     <p class="page-eyebrow">Bastille / Threat Model</p>
-    <h1 class="page-title">What Bastille<br>protects against.</h1>
+    <h1 class="page-title">Security model<br>and limits.</h1>
     <p class="page-sub">
-      Bastille is designed for people under active adversarial pressure — border crossings,
-      device seizure, network interception. It does not protect against a fully compromised
-      supply chain or a nation-state with physical access to the CPU die.
+      Bastille includes security controls, but no operating system can guarantee protection
+      from every attacker. Hardware, setup, and whether the system is live or installed all matter.
     </p>
   </div>
 </section>
 
 <section class="section">
   <div class="inner">
-    <p class="section-label">Context</p>
-    <h2 class="section-title">Live system threat model.</h2>
+    <p class="section-label">Scope and limits</p>
+    <h2 class="section-title">What the current release provides.</h2>
     <div class="section-body">
-      <p>
-        The live OS boots entirely to RAM and leaves no artefacts on the host machine.
-        An optional persistent encrypted partition on the same USB drive stores user data;
-        the BFU/AFU threat model rows below apply when that partition is in use.
-        Without it, powering off the device destroys all session state.
-      </p>
-      <p>
-        The user account is intentionally unprivileged — no sudo access. All persistent
-        configuration is done through the Bastille Settings UI. System daemons run as
-        dedicated accounts. This is a deliberate security decision, not a limitation.
-      </p>
+      <p>Bastille 1.1.0 is based on Debian 13 and supports amd64 and arm64. Its live session is ephemeral. An installed system uses an encrypted root filesystem, while the user is responsible for protecting backups and recovery material.</p>
+      <p>Security controls reduce specific risks; they do not prove that a device is safe. Firmware and Device Stress Mode actions are hardware-dependent. Secure Boot must be disabled for the current installer. Review the source and test on hardware you control before relying on Bastille for important work.</p>
     </div>
-
     <div class="threat-grid" role="table" aria-label="Threat model">
-      <div class="threat-row header" role="row">
-        <div class="threat-cell" role="columnheader">Threat</div>
-        <div class="threat-cell" role="columnheader">Mitigation</div>
-        <div class="threat-cell" role="columnheader">Status</div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Network interception</strong><p>Passive or active MITM on hostile Wi-Fi or mobile network</p></div>
-        <div class="threat-cell" role="cell">WireGuard kill-switch; HTTPS-only enforcement; DNS over TLS locked to stub resolver</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-mitigated">Mitigated</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Disk forensics (BFU)</strong><p>Device powered off; attacker reads raw storage</p></div>
-        <div class="threat-cell" role="cell">LUKS2 Argon2id (1 GB memory cost); no key material on disk without both halves present</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-mitigated">Mitigated</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Live forensics (AFU)</strong><p>Cellebrite UFED or equivalent; device powered on and screen locked</p></div>
-        <div class="threat-cell" role="cell">Screen lock evicts RAM key half; IOMMU blocks DMA; USB HID-rate monitor shreds keys on suspicious device connection; VID:PID matching is supplementary (spoofable)</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-partial">Reduced</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Coerced unlock</strong><p>User forced to provide credentials under duress</p></div>
-        <div class="threat-cell" role="cell">Duress PIN opens decoy profile or triggers full wipe; hard to distinguish at the PAM layer, though a second profile may be detectable by a forensic examiner</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-partial">Reduced</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>BadUSB / O.MG cable</strong><p>HID emulation device injecting keystrokes</p></div>
-        <div class="threat-cell" role="cell">USBGuard default-deny blocks all new HID devices; secondary rate monitor triggers de-authorisation on bursts &gt;40 events/100 ms; LUKS keys evicted on detection</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-mitigated">Mitigated</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Firmware-level persistence</strong><p>Intel ME / SMM rootkit</p></div>
-        <div class="threat-cell" role="cell">ME stripped to HAP bit; SMM S3 disabled; KVM blacklisted; requires hardware-specific flashrom support</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-partial">Partial</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Shoulder surfing</strong><p>Screen observed by a bystander</p></div>
-        <div class="threat-cell" role="cell">Vision guard (opt-in) dims screen to 5% when a second face is detected; Haar cascade at 5 fps provides best-effort detection only</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-partial">Reduced</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Browser fingerprinting</strong><p>Tracking via browser characteristics</p></div>
-        <div class="threat-cell" role="cell">Browser allowlist enforced via AppArmor; I2P routing available; Firefox managed policy locks DoH and sets privacy defaults</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-scoped">Scoped</span></div>
-      </div>
-      <div class="threat-row" role="row">
-        <div class="threat-cell" role="cell"><strong>Privilege escalation</strong><p>Local attacker gains root access</p></div>
-        <div class="threat-cell" role="cell">No sudo for the live user; AppArmor MAC; kernel lockdown=confidentiality; read-only squashfs root</div>
-        <div class="threat-cell" role="cell"><span class="tag tag-mitigated">Mitigated</span></div>
-      </div>
+      <div class="threat-row header" role="row"><div class="threat-cell" role="columnheader">Area</div><div class="threat-cell" role="columnheader">Current behavior</div><div class="threat-cell" role="columnheader">Limit</div></div>
+      <div class="threat-row" role="row"><div class="threat-cell" role="cell"><strong>Network</strong></div><div class="threat-cell" role="cell">WireGuard kill switch and encrypted DNS are included.</div><div class="threat-cell" role="cell">Protection depends on VPN configuration and network availability.</div></div>
+      <div class="threat-row" role="row"><div class="threat-cell" role="cell"><strong>Stored data</strong></div><div class="threat-cell" role="cell">Installer creates a LUKS2-encrypted root filesystem; home backups can be age-encrypted.</div><div class="threat-cell" role="cell">Keep backup keys safe and verify recovery on a device you control.</div></div>
+      <div class="threat-row" role="row"><div class="threat-cell" role="cell"><strong>USB devices</strong></div><div class="threat-cell" role="cell">USBGuard provides device whitelisting.</div><div class="threat-cell" role="cell">Review the active policy and authorize only devices you trust.</div></div>
+      <div class="threat-row" role="row"><div class="threat-cell" role="cell"><strong>Physical access</strong></div><div class="threat-cell" role="cell">Duress features and hardware tools are available.</div><div class="threat-cell" role="cell">These need setup; firmware and destructive actions are hardware-dependent and can destroy data.</div></div>
+      <div class="threat-row" role="row"><div class="threat-cell" role="cell"><strong>Installation</strong></div><div class="threat-cell" role="cell">The installer checks for Secure Boot before changing a disk.</div><div class="threat-cell" role="cell">Secure Boot must currently be disabled; hardware compatibility varies.</div></div>
     </div>
   </div>
 </section>
@@ -381,9 +335,11 @@ footer {
   <div class="footer-inner">
     <span class="footer-name">Bastille</span>
     <ul class="footer-links">
-      <li><a href="https://github.com/ker0s3ner/bastille" target="_blank" rel="noopener">GitHub</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener">Releases</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/issues" target="_blank" rel="noopener">Issues</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/releases" target="_blank" rel="noopener">Releases</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/issues" target="_blank" rel="noopener">Issues</a></li>
     </ul>
   </div>
 </footer>
+</body>
+</html>

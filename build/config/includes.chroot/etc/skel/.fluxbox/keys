@@ -1,0 +1,7 @@
+# Bastille OS — Fluxbox keys
+Mod4 Return :Exec bastille-open-terminal
+Mod4 space :Exec bastille-shell --launcher search
+Mod4 c :Exec bastille-shell --control
+Mod4 comma :Exec bastille-settings
+Mod4 Escape :Exec /usr/local/sbin/bastille-lock
+Mod4 q :Close

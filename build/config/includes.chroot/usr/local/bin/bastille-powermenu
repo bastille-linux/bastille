@@ -28,11 +28,13 @@ class PowerMenu(Gtk.Window):
 
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-        window { background: rgba(11,12,16,0.96); border:1px solid #1f3a5f;
-                 border-radius:12px; }
-        button { background: transparent; border-radius:8px; padding:12px 16px;
-                 color:#c9d1d9; }
-        button:hover { background: rgba(79,143,212,0.15); }
+        window { background: rgba(21,21,21,0.96); border: 1px solid rgba(255,255,255,0.10);
+                 border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,0.6); color: #f0efec; }
+        button { background: transparent; background-image: none; border: none; box-shadow: none;
+                 border-radius: 10px; padding: 11px 14px; color: #f0efec; font-size: 14px; }
+        button:hover { background: #1e1e1d; }
+        button:active { background: #262625; }
+        button.danger:hover { background: rgba(244,112,112,0.16); color: #f47070; }
         """)
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -43,6 +45,8 @@ class PowerMenu(Gtk.Window):
 
         for label, icon_name, action in self.ACTIONS:
             btn = Gtk.Button()
+            if action in ("poweroff", "reboot"):
+                btn.add_css_class("danger")
             btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             img = Gtk.Image.new_from_icon_name(icon_name)
             img.set_pixel_size(20)

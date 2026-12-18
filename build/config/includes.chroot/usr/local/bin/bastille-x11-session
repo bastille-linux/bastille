@@ -13,7 +13,21 @@ case "${BASTILLE_WINDOW_MANAGER:-i3}" in
         exec wmaker
         ;;
     *)
-        echo "Unsupported X11 rice: ${BASTILLE_WINDOW_MANAGER:-unset}" >&2
-        exit 2
+        wexec=$(python3 - "${BASTILLE_WINDOW_MANAGER:-}" <<'PY'
+import json, sys
+e = json.load(open("/usr/share/bastille/wm/registry.json")).get(sys.argv[1], {})
+print(e.get("exec", "") if e.get("type") == "x11" else "")
+PY
+)
+        if [ -z "$wexec" ]; then
+            echo "Unsupported X11 rice: ${BASTILLE_WINDOW_MANAGER:-unset}" >&2
+            exit 2
+        fi
+        # wallpaper: the per-WM configs here do not set one, so do it once for every generic X11 WM
+        wall=$(sed -n 's/^output \* bg "\(.*\)" fill$/\1/p' "$HOME/.config/bastille/appearance.sway" 2>/dev/null | tail -n 1)
+        [ -n "$wall" ] && [ -f "$wall" ] || wall=/usr/share/backgrounds/bastille/default.jpg
+        command -v feh >/dev/null 2>&1 && feh --no-fehbg --bg-fill "$wall" &
+        bastille-shell >/dev/null 2>&1 &
+        exec $wexec
         ;;
 esac

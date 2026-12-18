@@ -362,6 +362,7 @@ class State:
         self.fake_target = "decoy"
         self.accounts = {}            # key -> details dict
         self.apps = set()
+        self.lyon = {"enabled": False, "backend": "binary", "flags": "wayland pipewire"}
         self.pins = {}                # type -> digits
         self.networks = []            # Wi-Fi names joined during setup, carried to the installed system
 
@@ -414,7 +415,7 @@ REQUIRED_NAMES = ", ".join(n for _, n, *_ in REQUIRED_APPS)
 
 NAV = [("Start", [("Welcome", "shield")]),
        ("Disk", [("Disk", "disk"), ("Hardware", "chip"), ("Encryption", "lock")]),
-       ("System", [("User", "user"), ("Network", "wifi"), ("Profiles", "prof"), ("Online accounts", "acct"), ("Apps", "apps")]),
+       ("System", [("User", "user"), ("Network", "wifi"), ("Profiles", "prof"), ("Online accounts", "acct"), ("Apps", "apps"), ("Setup mode", "chip")]),
        ("Security", [("Duress PINs", "pin")]),
        ("Install", [("Review", "list"), ("Install", "down"), ("Done", "ok")])]
 
@@ -1346,6 +1347,93 @@ class AppsPage(Page):
         self._sync()
 
 
+LYON_BACKENDS = [
+    ("binary", "Binary", "Arch-like. Installs ready-made packages: fast, small, the safe default.", "gn", "Fast"),
+    ("source", "Source", "Gentoo-like. Builds each package on this computer with your USE flags: slow, fully tuned.", "am", "Slow"),
+    ("coded", "Coded", "Nix-like. One file describes the whole system; every change is a generation you can roll back.", "bl", "Declarative"),
+    ("hybrid", "Hybrid", "Binary by default; only packages whose flags differ from the default are built from source.", "pu", "Balanced"),
+    ("flatpak", "Flatpak first", "Sandboxed apps with permission flags; the base system stays untouched.", "gn", "Sandboxed"),
+]
+LYON_FLAG_PRESETS = [
+    ("Desktop", "wayland pipewire", "Native Wayland and PipeWire audio."),
+    ("Minimal", "-x11 -pulseaudio -cups", "Leave out X11, PulseAudio and printing support."),
+    ("Privacy", "wayland pipewire -telemetry -crash-reporter", "Strip telemetry and crash reporting where a package supports it."),
+]
+FLAG_RE = re.compile(r"^[+\-]?[a-z0-9][a-z0-9_\-]*$")
+
+
+class LyonPage(Page):
+    title = "Setup mode"
+    sub = "Standard installs Bastille as it is. Lyon lets you decide how every package is built, installed and tracked."
+
+    def build(self):
+        self.mode_btns = {}
+        std, lyon = button("Standard", small=True), button("Lyon", small=True)
+        std.connect("clicked", lambda *_: self._mode(False))
+        lyon.connect("clicked", lambda *_: self._mode(True))
+        self.mode_btns = {False: std, True: lyon}
+        self.add(section("Mode", Card(
+            Row("Standard", "Recommended. The system image as built; install apps later from the App Store.", "gn", "shield", [std]),
+            Row("Lyon", "Declarative setup with USE flags and generations. Adds the lyon command and a Settings page.", "pu", "chip", [lyon]))))
+        self.backend_card = Card()
+        self.backend_btns = {}
+        for key, name, desc, tone, tag in LYON_BACKENDS:
+            b = button("Choose", small=True)
+            b.connect("clicked", lambda _b, k=key: self._backend(k))
+            self.backend_btns[key] = b
+            self.backend_card.append(Row(name, desc, tone, "chip", [badge(tag, "off"), b]))
+        self.backend_sec = section("Backend", self.backend_card)
+        self.add(self.backend_sec)
+        self.flags_entry = text_entry(self.st.lyon["flags"], width=420)
+        self.flags_entry.connect("changed", lambda e: (self.st.lyon.__setitem__("flags", e.get_text().strip()), self.changed()))
+        self.flag_card = Card(Row("Global USE flags", "Space-separated. A leading - turns a flag off. Example: wayland pipewire -x11",
+                                  "bl", "chip", [self.flags_entry]))
+        for name, flags, desc in LYON_FLAG_PRESETS:
+            btn = button("Use", small=True)
+            btn.connect("clicked", lambda _b, f=flags: self.flags_entry.set_text(f))
+            self.flag_card.append(Row(name, f"{desc}  ·  {flags}", None, "chip", [btn]))
+        self.flag_sec = section("USE flags", self.flag_card)
+        self.add(self.flag_sec)
+        self.note = label("Lyon writes /etc/lyon/lyon.toml now. Source and hybrid packages are built after the first start, "
+                          "when the network is up: the installation itself does not wait for compilers.", "panel-sub", wrap=True)
+        self.add(self.note)
+        self._sync()
+
+    def _mode(self, on):
+        self.st.lyon["enabled"] = on
+        self._sync()
+
+    def _backend(self, key):
+        self.st.lyon["backend"] = key
+        self._sync()
+
+    def _sync(self):
+        on = self.st.lyon["enabled"]
+        for v, b in self.mode_btns.items():
+            sel = v == on
+            b.set_label("✓ Selected" if sel else "Choose")
+            (b.add_css_class if sel else b.remove_css_class)("btn-ok")
+        for k, b in self.backend_btns.items():
+            sel = k == self.st.lyon["backend"]
+            b.set_label("✓ Selected" if sel else "Choose")
+            (b.add_css_class if sel else b.remove_css_class)("btn-ok")
+        for w in (self.backend_sec, self.flag_sec, self.note):
+            w.set_visible(on)
+        self.wiz.hint_override = ("Lyon · " + self.st.lyon["backend"]) if on else "Standard setup"
+        self.changed()
+
+    def on_show(self):
+        self._sync()
+
+    def validate(self):
+        if not self.st.lyon["enabled"]:
+            return None
+        for tok in self.st.lyon["flags"].split():
+            if not FLAG_RE.match(tok):
+                return f"“{tok}” is not a valid flag. Use lowercase words, optionally starting with + or -."
+        return None
+
+
 class DuressPage(Page):
     title = "Duress PINs"
     sub = ("Optional. Special PINs you can enter at the login or lock screen when someone "
@@ -1463,6 +1551,9 @@ class ReviewPage(Page):
             ("Duress PINs", (" and ".join(pins) + " set" if pins else "None set")
              + (" · DSM on" if "dsm" in s.pins else " · DSM off"),
              [badge(f"{len(s.pins)} PIN{'s' if len(s.pins) != 1 else ''}", "warn" if s.pins else "off")]),
+            ("Setup mode", (f"Lyon · {s.lyon['backend']} backend · flags: {s.lyon['flags'] or 'none'}"
+                            if s.lyon["enabled"] else "Standard"),
+             [badge("Lyon", "ok") if s.lyon["enabled"] else badge("Standard", "off")]),
             ("Apps", REQUIRED_NAMES + "".join(f", {APP_NAME[a]}" for a in APP_ALL if a in s.apps)
              + (" from bastille-linux/apps" if np_ else ""),
              [badge(f"{np_ + len(REQUIRED_APPS)} apps", "ok")]),
@@ -1648,11 +1739,11 @@ class InstallWindow(Adw.ApplicationWindow):
         self.ready = False
 
         self.pages = [WelcomePage(self), DiskPage(self), HardwarePage(self), EncryptionPage(self), UserPage(self),
-                      NetworkPage(self), ProfilesPage(self), AccountsPage(self), AppsPage(self), DuressPage(self),
+                      NetworkPage(self), ProfilesPage(self), AccountsPage(self), AppsPage(self), LyonPage(self), DuressPage(self),
                       ReviewPage(self), InstallingPage(self), DonePage(self)]
         (self.welcome, self.disk_page, self.hardware_page, self.enc_page, self.user_page, self.network_page,
          self.profiles_page,
-         self.accounts_page, self.apps_page, self.duress_page, self.review_page,
+         self.accounts_page, self.apps_page, self.lyon_page, self.duress_page, self.review_page,
          self.install_page, self.done_page) = self.pages
         self.idx = 0
 
@@ -1808,6 +1899,7 @@ class InstallWindow(Adw.ApplicationWindow):
             "fake_duress_target": s.fake_target, "accounts": {k: dict(v) for k, v in s.accounts.items()},
             "apps": [a for a in APP_ALL if a in s.apps], "pins": dict(s.pins),
             "wifi": list(s.networks),
+            "lyon": dict(s.lyon) if s.lyon["enabled"] else {"enabled": False},
         }
 
     def _start_install(self):

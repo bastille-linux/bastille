@@ -14,7 +14,15 @@ set -euo pipefail
 /usr/local/sbin/bastille-keyguard evict 2>/dev/null || true
 
 # 2. Lock the screen using the session's native locker.
-case "${BASTILLE_WINDOW_MANAGER:-sway}" in
-    i3|windowmaker) exec i3lock -n -c 000000 ;;
-    *) exec swaylock -f -c 000000 --indicator-idle-visible ;;
-esac
+# X11 sessions (i3, Window Maker and every X11 entry in the window-manager registry) need an X11 locker;
+# swaylock only speaks Wayland. An unknown or unreadable registry is treated as Wayland, the default.
+wmtype=$(python3 - "${BASTILLE_WINDOW_MANAGER:-sway}" <<'PY' 2>/dev/null
+import json, sys
+print(json.load(open("/usr/share/bastille/wm/registry.json")).get(sys.argv[1], {}).get("type", "wayland"))
+PY
+)
+case "${BASTILLE_WINDOW_MANAGER:-sway}" in i3|windowmaker) wmtype=x11 ;; esac
+if [ "$wmtype" = x11 ]; then
+    exec i3lock -n -c 000000
+fi
+exec swaylock -f -c 000000 --indicator-idle-visible

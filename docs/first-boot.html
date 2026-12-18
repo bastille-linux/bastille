@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prepare a Bastille USB, start the live desktop, and install Bastille to encrypted storage.">
+  <title>Install and First Boot — Bastille OS Docs</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Main navigation">
+    <a class="brand" href="index.html">Bastille</a>
+    <div class="site-links">
+      <a href="documentation.html" aria-current="page">Docs</a><a href="whats-new.html">What's New</a>
+      <a href="features.html">Features</a><a href="threat-model.html">Threat model</a>
+      <a class="download" href="https://github.com/bastille-linux/bastille/releases">Download</a>
+    </div>
+  </nav>
+  <main class="page">
+    <header class="page-hero">
+      <p class="eyebrow">Bastille / Getting started</p>
+      <h1>Install and first boot</h1>
+      <p class="lede">Try Bastille from a live USB, or install it to a disk for a persistent system with an encrypted root filesystem.</p>
+    </header>
+    <article class="content">
+      <h2>Prepare the USB</h2>
+      <ol>
+        <li>Download the ISO for your device architecture from <a href="https://github.com/bastille-linux/bastille/releases">GitHub Releases</a>.</li>
+        <li>Check the release notes and verify the ISO against its published SHA-256 checksum.</li>
+        <li>Write the image to a USB drive with your operating system's image writer. Writing an image erases the selected USB drive, so double-check the target device.</li>
+        <li>Restart and choose the USB from your computer's boot menu. Use the amd64 image for most Intel or AMD PCs and the arm64 image for supported ARM devices.</li>
+      </ol>
+      <div class="callout warning"><strong>Before installing:</strong> Back up files on the destination disk. The installer repartitions and erases that disk. Secure Boot must be disabled for the current release because its bootloader is not signed.</div>
+
+      <h2>Try the live system</h2>
+      <p>Bastille starts a Sway desktop from the live image. The live session is temporary; files saved only in that session are not kept after shutdown. Connect to a network in the desktop if setup or optional app installation requires internet access.</p>
+
+      <h2>Install Bastille</h2>
+      <ol>
+        <li>Open the Bastille installer from the desktop.</li>
+        <li>Select the destination disk and review the disk name carefully.</li>
+        <li>Choose a username, account password, and disk passphrase. The disk passphrase must be at least 8 characters.</li>
+        <li>Review the selected apps and setup options. Duress PINs are optional; understand their effects before enabling destructive actions.</li>
+        <li>Confirm the install only after checking the destination. The installer creates an EFI partition, a boot partition, and a LUKS2-encrypted ext4 root partition.</li>
+        <li>When installation completes, shut down, remove the USB, and boot from the installed disk.</li>
+      </ol>
+      <p>The installer needs a disk of at least 8 GiB. It refuses to install if Secure Boot is enabled, the target is the current live USB, or the disk has mounted partitions.</p>
+
+      <h2>After installation</h2>
+      <p>Enter the disk passphrase when prompted, then sign in with the account created during installation. Open Software Update to install current system updates. Read the <a href="updates.html">update guide</a> and <a href="recovery.html">backup and recovery guide</a> before storing important data on the device.</p>
+      <p>Hardware support varies. Check the <a href="threat-model.html">threat model and limitations</a> and test the features you need on your own hardware.</p>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Bastille OS</span><span><a href="documentation.html">All documentation</a><a href="https://github.com/bastille-linux/bastille/releases">Downloads</a></span></footer>
+</body>
+</html>

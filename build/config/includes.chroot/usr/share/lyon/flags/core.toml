@@ -1,0 +1,63 @@
+# Lyon flag database. Each package lists the flags it understands and what they mean per backend.
+# configure*/build_depends*: used by the source backend (… _off applies when the flag is disabled).
+# flatpak: `flatpak override` arguments for the flatpak backend.
+# Entries are only as good as the package's own build options: `lyon flags PKG` shows them,
+# and a source build that fails reports which flag's argument was rejected.
+
+[mpv]
+description = "Command-line media player"
+build_system = "meson"
+[mpv.flags.wayland]
+default = true
+desc = "Wayland video output"
+configure = ["-Dwayland=enabled"]
+configure_off = ["-Dwayland=disabled"]
+build_depends = ["libwayland-dev", "wayland-protocols"]
+[mpv.flags.x11]
+default = false
+desc = "X11 video output"
+configure = ["-Dx11=enabled"]
+configure_off = ["-Dx11=disabled"]
+build_depends = ["libx11-dev", "libxext-dev"]
+[mpv.flags.vulkan]
+default = false
+desc = "Vulkan renderer"
+configure = ["-Dvulkan=enabled"]
+configure_off = ["-Dvulkan=disabled"]
+build_depends = ["libvulkan-dev"]
+[mpv.flags.pipewire]
+default = true
+desc = "PipeWire audio output"
+configure = ["-Dpipewire=enabled"]
+configure_off = ["-Dpipewire=disabled"]
+build_depends = ["libpipewire-0.3-dev"]
+[mpv.flags.cdda]
+default = false
+desc = "Audio CD playback"
+configure = ["-Dcdda=enabled"]
+configure_off = ["-Dcdda=disabled"]
+build_depends = ["libcdio-paranoia-dev"]
+
+# Flatpak apps: the same flag vocabulary, mapped to sandbox permissions.
+["org.mozilla.firefox"]
+description = "Firefox (Flatpak)"
+["org.mozilla.firefox".flags.network]
+default = true
+desc = "Network access"
+flatpak = ["--share=network"]
+flatpak_off = ["--unshare=network"]
+["org.mozilla.firefox".flags.wayland]
+default = true
+desc = "Native Wayland (falls back to X11 when off)"
+flatpak = ["--socket=wayland"]
+flatpak_off = ["--nosocket=wayland", "--socket=fallback-x11"]
+["org.mozilla.firefox".flags.home]
+default = false
+desc = "Read and write your whole home folder"
+flatpak = ["--filesystem=home"]
+flatpak_off = ["--nofilesystem=home"]
+["org.mozilla.firefox".flags.audio]
+default = true
+desc = "Sound output"
+flatpak = ["--socket=pulseaudio"]
+flatpak_off = ["--nosocket=pulseaudio"]

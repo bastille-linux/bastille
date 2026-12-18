@@ -1,0 +1,6 @@
+#!/bin/sh
+# lyon — declarative packages with USE flags. Read-only commands work for everyone;
+# anything that changes the system needs administrator rights (pkexec lyon …).
+# The library is found next to this script (/usr/local/bin → /usr/local/lib), not through the environment.
+LIB=$(CDPATH= cd -- "$(dirname -- "$0")/../lib" && pwd)
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from lyon.cli import main; sys.exit(main(sys.argv[2:]))' "$LIB" "$@"

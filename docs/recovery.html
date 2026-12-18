@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Create Bastille home backups and use local configuration recovery points.">
+  <title>Backups and Recovery — Bastille OS Docs</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Main navigation">
+    <a class="brand" href="index.html">Bastille</a>
+    <div class="site-links">
+      <a href="documentation.html" aria-current="page">Docs</a><a href="whats-new.html">What's New</a>
+      <a href="features.html">Features</a><a href="threat-model.html">Threat model</a>
+      <a class="download" href="https://github.com/bastille-linux/bastille/releases">Download</a>
+    </div>
+  </nav>
+  <main class="page">
+    <header class="page-hero">
+      <p class="eyebrow">Bastille / Maintenance</p>
+      <h1>Backups and recovery</h1>
+      <p class="lede">Bastille provides age-encrypted home backups and small local recovery points for installed-system configuration.</p>
+    </header>
+    <article class="content">
+      <h2>Back up your home directory</h2>
+      <p>Attach a destination with enough free space, then create an encrypted archive. Replace the example path with the mounted location of your external drive:</p>
+      <pre><code>bastille-backup create /media/$USER/backup/bastille-home.age</code></pre>
+      <p>The tool prompts for an age passphrase while creating the archive. Keep that passphrase safe and separate from the backup drive. Without it, the archive cannot be decrypted.</p>
+      <p>List an archive before restoring it:</p>
+      <pre><code>bastille-backup list /media/$USER/backup/bastille-home.age</code></pre>
+      <p>By default, restore writes the files to a new directory so you can inspect them first:</p>
+      <pre><code>bastille-backup restore /media/$USER/backup/bastille-home.age</code></pre>
+      <p>To choose a destination, pass its path. Restoring directly into the current home directory is an explicit merge:</p>
+      <pre><code>bastille-backup restore /media/$USER/backup/bastille-home.age --into-home</code></pre>
+      <p>Cache files and the desktop trash are omitted. Store backups on separate media and periodically test that you can list and restore them.</p>
+
+      <h2>Installed-system recovery points</h2>
+      <p>Before an installed-system package update, Bastille saves a protected local archive of system configuration. It does not include your home directory, application data, or a full disk image. It is not a substitute for an external backup.</p>
+      <p>From a rescue shell with administrator rights, list available points:</p>
+      <pre><code>sudo bastille-recovery list</code></pre>
+      <p>Restore one by its listed name, then reboot:</p>
+      <pre><code>sudo bastille-recovery restore &lt;name&gt;</code></pre>
+      <p>Recovery points are stored locally under <code>/var/lib/bastille/recovery</code>; the system retains the five most recent points by default. A restore replaces the covered configuration files, so use it only when you intend to undo those changes.</p>
+
+      <h2>Live USB rollback</h2>
+      <p>A live-image update keeps its previous bootable image on the USB. To switch back before rebooting, use <code>pkexec /usr/local/sbin/bastille-update rollback</code> from the live session. See the <a href="updates.html">update guide</a>.</p>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Bastille OS</span><span><a href="documentation.html">All documentation</a><a href="threat-model.html">Threat model</a></span></footer>
+</body>
+</html>

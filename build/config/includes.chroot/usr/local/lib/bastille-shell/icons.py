@@ -123,6 +123,23 @@ def icon(name, color="#f4f6f5", size=16, stroke=1.8):
     return img
 
 
+# Well-known system apps wear Bastille's own tile instead of whatever (or nothing) their theme provides.
+SYSTEM_TILES = {
+    "foot": "terminal", "footclient": "terminal", "org.codeberg.dnkl.foot": "terminal", "alacritty": "terminal",
+    "kitty": "terminal", "xterm": "terminal", "uxterm": "terminal", "org.gnome.terminal": "terminal",
+    "nm-connection-editor": "settings", "pavucontrol": "settings", "blueman-manager": "settings",
+    "org.pulseaudio.pavucontrol": "settings", "arandr": "settings", "lxappearance": "settings",
+    "thunar": "files", "pcmanfm": "files", "org.gnome.nautilus": "files", "nautilus": "files",
+    "org.gnome.calculator": "generic", "mpv": "music", "vlc": "music",
+}
+
+
+def system_kind(desktop_id):
+    """The Bastille tile kind for a well-known system app, or None."""
+    base = (desktop_id or "").replace(".desktop", "").lower()
+    return SYSTEM_TILES.get(base)
+
+
 def tile(kind, size=52):
     """Apple-style app icon (squircle, gradient, bold subject) — art lives in appicons.py."""
     import appicons
@@ -169,6 +186,103 @@ def squircle(img, size):
     return plate
 
 
+# ── icon normalisation: crop transparent padding and centre, so no app's art sits off-centre ──
+_norm_cache = {}
+
+
+def _alpha_bbox(pb):
+    """(x0, y0, x1, y1) of the pixels that are visibly opaque, or None if the image is empty."""
+    w, h, rs, n = pb.get_width(), pb.get_height(), pb.get_rowstride(), pb.get_n_channels()
+    if not pb.get_has_alpha():
+        return (0, 0, w, h)
+    px = pb.get_pixels()
+    rows = [y for y in range(h) if max(px[y * rs + 3:y * rs + w * n:n]) > 24]
+    if not rows:
+        return None
+    cols = [x for x in range(w) if max(px[3 + x * n::rs][:h]) > 24]
+    return (cols[0], rows[0], cols[-1] + 1, rows[-1] + 1)
+
+
+def _is_full_bleed(pb):
+    """True when the art already fills its square (opaque corners): it should fill the plate, not float in it."""
+    if not pb.get_has_alpha():
+        return True
+    w, h, rs, n = pb.get_width(), pb.get_height(), pb.get_rowstride(), pb.get_n_channels()
+    px = pb.get_pixels()
+    inset = max(2, w // 16)
+    corners = [(inset, inset), (w - 1 - inset, inset), (inset, h - 1 - inset), (w - 1 - inset, h - 1 - inset)]
+    return all(px[y * rs + x * n + 3] > 200 for x, y in corners)
+
+
+def _icon_pixbuf(source, px):
+    """Resolve a GIcon, icon name or file path to a square pixbuf of about `px` pixels, or None."""
+    display = Gdk.Display.get_default()
+    theme = Gtk.IconTheme.get_for_display(display)
+    path = None
+    if isinstance(source, str) and source.startswith("/"):
+        path = source
+    else:
+        try:
+            if isinstance(source, str):
+                paint = theme.lookup_icon(source, None, px, 1, Gtk.TextDirection.NONE, 0)
+            else:
+                paint = theme.lookup_by_gicon(source, px, 1, Gtk.TextDirection.NONE, 0)
+            f = paint.get_file() if paint else None
+            path = f.get_path() if f else None
+        except Exception:  # noqa: BLE001
+            path = None
+    if not path:
+        return None
+    try:
+        return GdkPixbuf.Pixbuf.new_from_file_at_size(path, px, px)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def fitted(source, size):
+    """An app's own icon, cropped to its visible art and centred on Bastille's plate. None if it can't be read."""
+    key = (str(source), size)
+    if key in _norm_cache:
+        pb = _norm_cache[key]
+    else:
+        pb = _icon_pixbuf(source, max(128, size * 3))
+        if pb is not None:
+            box = _alpha_bbox(pb)
+            if box is None:
+                pb = None
+            else:
+                full = _is_full_bleed(pb)
+                x0, y0, x1, y1 = box
+                side = max(x1 - x0, y1 - y0)
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                half = side / 2
+                sx, sy = int(max(0, cx - half)), int(max(0, cy - half))
+                sw = int(min(pb.get_width() - sx, side))
+                sh = int(min(pb.get_height() - sy, side))
+                crop = pb.new_subpixbuf(sx, sy, max(1, sw), max(1, sh))
+                target = size * 3 if full else int(size * 3 * 0.74)
+                crop = crop.scale_simple(target, target, GdkPixbuf.InterpType.BILINEAR)
+                pb = (crop, full)
+        _norm_cache[key] = pb
+    if pb is None:
+        return None
+    crop, full = pb
+    img = Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(crop))
+    plate = Gtk.Box()
+    plate.add_css_class("sq")
+    plate.set_overflow(Gtk.Overflow.HIDDEN)
+    plate.set_size_request(size, size)
+    plate.set_halign(Gtk.Align.CENTER)
+    plate.set_valign(Gtk.Align.CENTER)
+    img.set_pixel_size(size if full else int(size * 0.74))
+    img.set_hexpand(True)
+    img.set_vexpand(True)
+    img.set_halign(Gtk.Align.CENTER)
+    img.set_valign(Gtk.Align.CENTER)
+    plate.append(img)
+    return plate
+
+
 _FLATHUB_ICON_DIRS = [
     "/var/lib/flatpak/appstream/flathub/{arch}/active/icons/128x128",
     "/var/lib/flatpak/appstream/flathub/{arch}/active/icons/64x64",
@@ -183,10 +297,10 @@ def native(app_id, size):
     import platform
     theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
     if app_id and theme.has_icon(app_id):
-        return squircle(Gtk.Image.new_from_icon_name(app_id), size)
+        return fitted(app_id, size) or squircle(Gtk.Image.new_from_icon_name(app_id), size)
     arch = {"x86_64": "x86_64", "aarch64": "aarch64"}.get(platform.machine(), platform.machine())
     for d in _FLATHUB_ICON_DIRS:
         f = os.path.join(os.path.expanduser(d.format(arch=arch)), app_id + ".png")
         if os.path.exists(f):
-            return squircle(Gtk.Image.new_from_file(f), size)
+            return fitted(f, size) or squircle(Gtk.Image.new_from_file(f), size)
     return None

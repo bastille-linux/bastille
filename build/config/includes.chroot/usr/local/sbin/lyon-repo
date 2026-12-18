@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""lyon-repo add WORKDIR REPO — publish built .deb files into Lyon's local, GPG-signed apt repository.
+
+The repository is signed with a key that is generated once, kept root-only in /var/lib/lyon/keys, and trusted
+by apt only for this repository (signed-by), never as a system-wide key and never with [trusted=yes].
+"""
+import glob
+import os
+import shutil
+import subprocess
+import sys
+
+KEYDIR = "/var/lib/lyon/keys"
+KEYRING = "/etc/apt/keyrings/lyon-local.gpg"
+SOURCES = "/etc/apt/sources.list.d/lyon.list"
+
+
+def run(*cmd, **kw):
+    return subprocess.run(cmd, check=True, **kw)
+
+
+def ensure_key():
+    os.makedirs(KEYDIR, mode=0o700, exist_ok=True)
+    os.chmod(KEYDIR, 0o700)
+    env = {**os.environ, "GNUPGHOME": KEYDIR}
+    have = subprocess.run(["gpg", "--list-secret-keys", "lyon-local"], env=env, capture_output=True).returncode == 0
+    if not have:
+        run("gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Lyon local repository <lyon@localhost>",
+            "ed25519", "sign", "5y", env=env)
+    os.makedirs(os.path.dirname(KEYRING), exist_ok=True)
+    out = subprocess.run(["gpg", "--export"], env=env, capture_output=True, check=True).stdout
+    with open(KEYRING, "wb") as f:
+        f.write(out)
+    return env
+
+
+def main(argv):
+    if len(argv) != 3 or argv[0] != "add" or os.geteuid() != 0:
+        print(__doc__)
+        return 2
+    work, repo = argv[1], argv[2]
+    os.makedirs(repo, exist_ok=True)
+    debs = glob.glob(os.path.join(work, "*.deb"))
+    if not debs:
+        print("lyon-repo: no .deb files found in " + work, file=sys.stderr)
+        return 1
+    for d in debs:
+        shutil.copy2(d, repo)
+    env = ensure_key()
+    with open(os.path.join(repo, "Packages"), "wb") as f:
+        subprocess.run(["dpkg-scanpackages", "--multiversion", ".", "/dev/null"], cwd=repo, stdout=f, check=True)
+    with open(os.path.join(repo, "Packages"), "rb") as src, open(os.path.join(repo, "Packages.gz"), "wb") as dst:
+        subprocess.run(["gzip", "-9nc"], stdin=src, stdout=dst, check=True)
+    with open(os.path.join(repo, "Release"), "wb") as f:
+        subprocess.run(["apt-ftparchive", "release", "."], cwd=repo, stdout=f, check=True)
+    run("gpg", "--batch", "--yes", "--detach-sign", "--armor", "-o", os.path.join(repo, "Release.gpg"),
+        os.path.join(repo, "Release"), env=env)
+    run("gpg", "--batch", "--yes", "--clearsign", "-o", os.path.join(repo, "InRelease"),
+        os.path.join(repo, "Release"), env=env)
+    line = f"deb [signed-by={KEYRING}] file:{repo} ./\n"
+    if not os.path.exists(SOURCES) or open(SOURCES).read() != line:
+        with open(SOURCES, "w") as f:
+            f.write(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

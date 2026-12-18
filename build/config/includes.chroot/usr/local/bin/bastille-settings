@@ -67,6 +67,45 @@ LEGACY_GLYPH = {
 }
 
 
+class PrefGroup(Gtk.Box):
+    """Drop-in for Adw.PreferencesGroup (title, description, add, remove) drawn in the Bastille design:
+    an uppercase section title over a single flat card, like every page built on the design kit."""
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.title_lbl = Gtk.Label(xalign=0)
+        self.title_lbl.add_css_class("b2-section-title")
+        self.title_lbl.set_visible(False)
+        self.desc_lbl = Gtk.Label(xalign=0, wrap=True)
+        self.desc_lbl.add_css_class("b2-desc")
+        self.desc_lbl.set_visible(False)
+        self.rows = Gtk.ListBox()
+        self.rows.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.rows.add_css_class("boxed-list")
+        self.append(self.title_lbl)
+        self.append(self.desc_lbl)
+        self.append(self.rows)
+
+    def set_title(self, text):
+        self.title_lbl.set_text((text or "").upper())
+        self.title_lbl.set_visible(bool(text))
+
+    def set_description(self, text):
+        self.desc_lbl.set_text(text or "")
+        self.desc_lbl.set_visible(bool(text))
+
+    def add(self, widget):
+        self.rows.append(widget)
+
+    def remove(self, widget):
+        try:
+            self.rows.remove(widget)
+        except Exception:  # noqa: BLE001  non-row widgets are wrapped in a ListBoxRow by GTK
+            parent = widget.get_parent()
+            if parent is not None and parent.get_parent() is self.rows:
+                self.rows.remove(parent)
+
+
 class BastilleRow(Adw.ActionRow):
     """Helper: ActionRow with optional toggle or chevron."""
     def __init__(self, title, subtitle=None, icon_name=None, toggle=False,
@@ -128,7 +167,8 @@ class DualView(Gtk.Box):
         stack.add_titled(visual_widget, "visual", "Visual")
         stack.add_titled(advanced_widget, "advanced", "Advanced")
         tabs.set_stack(stack)
-        tabs.set_halign(Gtk.Align.CENTER)
+        tabs.set_halign(Gtk.Align.START)
+        tabs.set_margin_start(24)
         tabs.set_margin_bottom(12)
         self.append(tabs)
         self.append(stack)
@@ -140,13 +180,13 @@ class PrivacySecurityPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32)
-        box.set_margin_end(32)
+        box.set_margin_start(24)
+        box.set_margin_end(24)
         box.set_margin_top(24)
         box.set_margin_bottom(24)
 
         # Profile group
-        pg = Adw.PreferencesGroup()
+        pg = PrefGroup()
         pg.set_title("Security profile")
         pg.set_description("Controls the active threat model preset")
         row = Adw.ComboRow()
@@ -159,7 +199,7 @@ class PrivacySecurityPage(Gtk.ScrolledWindow):
         box.append(pg)
 
         # AppArmor / Kernel
-        sg = Adw.PreferencesGroup()
+        sg = PrefGroup()
         sg.set_title("Kernel security")
         for title, sub, icon in [
             ("AppArmor", "Mandatory access control enforcing", "security-high-symbolic"),
@@ -171,7 +211,7 @@ class PrivacySecurityPage(Gtk.ScrolledWindow):
         box.append(sg)
 
         # Anti-forensics
-        ag = Adw.PreferencesGroup()
+        ag = PrefGroup()
         ag.set_title("Anti-forensics")
         r1 = BastilleRow("RAM wipe on shutdown", "sdmem -ll overwrites memory", "user-trash-symbolic",
                          toggle=True, toggle_active=True,
@@ -186,7 +226,7 @@ class PrivacySecurityPage(Gtk.ScrolledWindow):
         box.append(ag)
 
         # Connectivity kill switches
-        cg = Adw.PreferencesGroup()
+        cg = PrefGroup()
         cg.set_title("Hardware kill switches")
         for title, sub, icon in [
             ("Bluetooth", "Block via rfkill at boot", "bluetooth-symbolic"),
@@ -211,8 +251,8 @@ class SecurityPinsPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32)
-        box.set_margin_end(32)
+        box.set_margin_start(24)
+        box.set_margin_end(24)
         box.set_margin_top(24)
         box.set_margin_bottom(24)
 
@@ -222,7 +262,7 @@ class SecurityPinsPage(Gtk.ScrolledWindow):
         box.append(banner)
 
         # Login PIN
-        lg = Adw.PreferencesGroup()
+        lg = PrefGroup()
         lg.set_title("Login PIN")
         lg.set_description("Additional PIN required at the greeter after password entry")
         r = Adw.ActionRow()
@@ -237,7 +277,7 @@ class SecurityPinsPage(Gtk.ScrolledWindow):
         box.append(lg)
 
         # Duress PIN
-        dg = Adw.PreferencesGroup()
+        dg = PrefGroup()
         dg.set_title("Duress PIN")
         dg.set_description("Entering this PIN at login triggers a silent RAM wipe and emergency shutdown. "
                            "Use when physically coerced to unlock the device.")
@@ -260,7 +300,7 @@ class SecurityPinsPage(Gtk.ScrolledWindow):
         box.append(dg)
 
         # Fake duress PIN
-        fg = Adw.PreferencesGroup()
+        fg = PrefGroup()
         fg.set_title("Fake Duress PIN (Plausible Deniability)")
         fg.set_description("Looks identical to duress — initiates a fake wipe animation, then boots "
                            "into a sanitised decoy session. The attacker sees a reboot; you are in the decoy.")
@@ -285,7 +325,7 @@ class SecurityPinsPage(Gtk.ScrolledWindow):
         box.append(fg)
 
         # DSM — Device Stress Mode
-        dm = Adw.PreferencesGroup()
+        dm = PrefGroup()
         dm.set_title("DSM — Device Stress Mode")
         dm.set_description("Watches for forensic tools and brute-force attacks. When one is detected a fake "
                            "lock screen appears; entering the DSM PIN on it triggers Device Stress Mode.")
@@ -374,8 +414,8 @@ class InternetAccountsPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32)
-        box.set_margin_end(32)
+        box.set_margin_start(24)
+        box.set_margin_end(24)
         box.set_margin_top(24)
         box.set_margin_bottom(24)
 
@@ -385,7 +425,7 @@ class InternetAccountsPage(Gtk.ScrolledWindow):
         box.append(banner)
 
         # Accounts list
-        ag = Adw.PreferencesGroup()
+        ag = PrefGroup()
         ag.set_title("Accounts")
         ag.set_description("Applications request credentials through the secure keyring — never stored in plaintext.")
 
@@ -408,7 +448,7 @@ class InternetAccountsPage(Gtk.ScrolledWindow):
         box.append(ag)
 
         # Keyring settings
-        kg = Adw.PreferencesGroup()
+        kg = PrefGroup()
         kg.set_title("Keyring settings")
         r1 = BastilleRow("Auto-lock after idle", "Lock keyring after 10 minutes", "system-lock-screen-symbolic",
                          toggle=True, toggle_active=True)
@@ -435,11 +475,11 @@ class FirewallPage(Gtk.ScrolledWindow):
             "# No nftables config found.\n# Edit here and click Apply.\ntable inet filter {\n  chain input {\n    type filter hook input priority 0; policy drop;\n    ct state established,related accept\n    iif lo accept\n  }\n}")
 
         visual = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        visual.set_margin_start(8)
-        visual.set_margin_end(8)
+        visual.set_margin_start(24)
+        visual.set_margin_end(24)
         visual.set_margin_top(8)
 
-        fg = Adw.PreferencesGroup()
+        fg = PrefGroup()
         fg.set_title("Firewall")
         r1 = BastilleRow("Firewall enabled", "nftables active", "network-firewall-symbolic",
                          toggle=True, toggle_active=True,
@@ -453,7 +493,7 @@ class FirewallPage(Gtk.ScrolledWindow):
         visual.append(fg)
 
         # Port rules
-        pg = Adw.PreferencesGroup()
+        pg = PrefGroup()
         pg.set_title("Allowed inbound ports")
         pg.set_description("These rules are generated from the visual config above")
         for port, proto, svc in [("22", "TCP", "SSH (disabled by default)"),
@@ -504,9 +544,9 @@ class VPNPage(Gtk.ScrolledWindow):
             "# No WireGuard config found.\n# Paste your wg0.conf here and click Apply.\n")
 
         visual = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        visual.set_margin_start(8); visual.set_margin_end(8); visual.set_margin_top(8)
+        visual.set_margin_start(24); visual.set_margin_end(24); visual.set_margin_top(8)
 
-        sg = Adw.PreferencesGroup()
+        sg = PrefGroup()
         sg.set_title("WireGuard VPN")
         r1 = BastilleRow("VPN enabled", "wg0 tunnel up/down", "network-vpn-symbolic",
                          toggle=True, toggle_active=file_exists("/etc/wireguard/wg0.conf"),
@@ -554,9 +594,9 @@ class DNSPage(Gtk.ScrolledWindow):
         blocklist = read_file("/etc/dnscrypt-proxy/blocked-names.txt", "")
 
         visual = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        visual.set_margin_start(8); visual.set_margin_end(8); visual.set_margin_top(8)
+        visual.set_margin_start(24); visual.set_margin_end(24); visual.set_margin_top(8)
 
-        dg = Adw.PreferencesGroup()
+        dg = PrefGroup()
         dg.set_title("DNS provider")
         row = Adw.ComboRow()
         row.set_title("Resolver")
@@ -579,7 +619,7 @@ class DNSPage(Gtk.ScrolledWindow):
             dg.add(r)
         visual.append(dg)
 
-        bg = Adw.PreferencesGroup()
+        bg = PrefGroup()
         bg.set_title("Block list")
         bg.set_description("Blocked domains are resolved as NXDOMAIN")
         for name, sub in [("Malware domains", "Updated via OISD basic"), ("Ad domains", "EasyList DNS"),
@@ -619,10 +659,10 @@ class AnonymityPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        tg = Adw.PreferencesGroup()
+        tg = PrefGroup()
         tg.set_title("Tor integration")
         for title, sub, active in [
             ("Route traffic through Tor", "All non-VPN TCP via transparent proxy", False),
@@ -632,7 +672,7 @@ class AnonymityPage(Gtk.ScrolledWindow):
             tg.add(BastilleRow(title, sub, toggle=True, toggle_active=active))
         box.append(tg)
 
-        mg = Adw.PreferencesGroup()
+        mg = PrefGroup()
         mg.set_title("Metadata stripping")
         for title, sub in [
             ("Strip EXIF on share", "Remove photo metadata before sending"),
@@ -642,7 +682,7 @@ class AnonymityPage(Gtk.ScrolledWindow):
             mg.add(BastilleRow(title, sub, toggle=True, toggle_active=True))
         box.append(mg)
 
-        tg2 = Adw.PreferencesGroup()
+        tg2 = PrefGroup()
         tg2.set_title("Timezone &amp; locale")
         for title, sub in [
             ("Force UTC timezone", "Prevents time-zone fingerprinting"),
@@ -658,10 +698,10 @@ class USBSecurityPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ug = Adw.PreferencesGroup()
+        ug = PrefGroup()
         ug.set_title("USBGuard")
         ug.set_description("Blocks all new USB devices unless explicitly authorised")
         r1 = BastilleRow("USBGuard enforcing", "New USB devices are blocked by default",
@@ -673,7 +713,7 @@ class USBSecurityPage(Gtk.ScrolledWindow):
         box.append(ug)
 
         # Authorised devices list
-        ag = Adw.PreferencesGroup()
+        ag = PrefGroup()
         ag.set_title("Authorised devices")
         ag.set_description("Devices always permitted regardless of attach time")
         r_add = Adw.ActionRow()
@@ -694,10 +734,10 @@ class AppearancePage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ag = Adw.PreferencesGroup()
+        ag = PrefGroup()
         ag.set_title("Theme")
         r_dark = Adw.ActionRow()
         r_dark.set_title("Colour scheme")
@@ -727,7 +767,7 @@ class AppearancePage(Gtk.ScrolledWindow):
         ag.add(mono_row)
         box.append(ag)
 
-        wm = Adw.PreferencesGroup()
+        wm = PrefGroup()
         wm.set_title("Window manager")
         wm_combo = Adw.ComboRow()
         wm_combo.set_title("Desktop environment")
@@ -753,10 +793,10 @@ class PersistencePage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        pg = Adw.PreferencesGroup()
+        pg = PrefGroup()
         pg.set_title("LUKS2 persistence volume")
         pg.set_description("Encrypted persistent storage on the boot medium")
 
@@ -792,7 +832,7 @@ class PersistencePage(Gtk.ScrolledWindow):
         pg.add(r_nuke)
         box.append(pg)
 
-        ig = Adw.PreferencesGroup()
+        ig = PrefGroup()
         ig.set_title("Install to disk")
         ig.set_description("Full LUKS2-encrypted installation (not live mode)")
         r_install = Adw.ActionRow()
@@ -815,10 +855,10 @@ class UpdatesPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ug = Adw.PreferencesGroup()
+        ug = PrefGroup()
         ug.set_title("OS updates")
         ug.set_description("In-place update verified against GitHub Releases SHA256 (updated in place via 1.0.1)")
 
@@ -886,10 +926,10 @@ class ApplicationsPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ig = Adw.PreferencesGroup()
+        ig = PrefGroup()
         ig.set_title("Installed applications")
         ig.set_description("Applications in the Bastille verified catalogue")
 
@@ -927,10 +967,10 @@ class UsersPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ug = Adw.PreferencesGroup()
+        ug = PrefGroup()
         ug.set_title("User accounts")
         ug.set_description("No account has sudo. System changes go through polkit helpers.")
 
@@ -961,10 +1001,10 @@ class KernelBootPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        kg = Adw.PreferencesGroup()
+        kg = PrefGroup()
         kg.set_title("Kernel hardening")
         kg.set_description("sysctl parameters applied at boot via /etc/sysctl.d/99-bastille.conf")
         for title, sub, val in [
@@ -983,7 +1023,7 @@ class KernelBootPage(Gtk.ScrolledWindow):
             kg.add(r)
         box.append(kg)
 
-        mg = Adw.PreferencesGroup()
+        mg = PrefGroup()
         mg.set_title("CPU mitigations")
         for title, sub in [
             ("Spectre/Meltdown", "mitigations=auto,nosmt kernel cmdline"),
@@ -994,7 +1034,7 @@ class KernelBootPage(Gtk.ScrolledWindow):
             mg.add(r)
         box.append(mg)
 
-        bg = Adw.PreferencesGroup()
+        bg = PrefGroup()
         bg.set_title("Boot integrity")
         r1 = BastilleRow("Secure Boot", "Custom MOK enrolled, shim + grub signed", "security-high-symbolic", toggle=True, toggle_active=True)
         r2 = BastilleRow("Measured boot (TPM2)", "Extend PCRs; seal LUKS key to boot state", "emblem-system-symbolic", toggle=True, toggle_active=False)
@@ -1006,7 +1046,7 @@ class KernelBootPage(Gtk.ScrolledWindow):
         apply_btn = Gtk.Button.new_with_label("Apply sysctl")
         apply_btn.add_css_class("suggested-action")
         apply_btn.set_halign(Gtk.Align.END)
-        apply_btn.set_margin_end(32)
+        apply_btn.set_margin_end(24)
         apply_btn.connect("clicked", lambda _: pkexec("sysctl", "-p", "/etc/sysctl.d/99-bastille.conf"))
         box.append(apply_btn)
 
@@ -1022,10 +1062,10 @@ class DiskEncryptionPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        sg = Adw.PreferencesGroup()
+        sg = PrefGroup()
         sg.set_title("LUKS2 status")
         luks_info = read_file("/etc/crypttab")
         r = Adw.ActionRow()
@@ -1039,7 +1079,7 @@ class DiskEncryptionPage(Gtk.ScrolledWindow):
         sg.add(r2); sg.add(r3)
         box.append(sg)
 
-        hg = Adw.PreferencesGroup()
+        hg = PrefGroup()
         hg.set_title("Header backup")
         hg_r = Adw.ActionRow()
         hg_r.set_title("Backup LUKS header")
@@ -1052,7 +1092,7 @@ class DiskEncryptionPage(Gtk.ScrolledWindow):
         hg.add(hg_r)
         box.append(hg)
 
-        pg = Adw.PreferencesGroup()
+        pg = PrefGroup()
         pg.set_title("Passphrase management")
         chg_r = Adw.ActionRow()
         chg_r.set_title("Change passphrase")
@@ -1076,17 +1116,17 @@ class AppArmorPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        sg = Adw.PreferencesGroup()
+        sg = PrefGroup()
         sg.set_title("AppArmor status")
         r = BastilleRow("AppArmor enforcing", "Mandatory access control active", "security-high-symbolic", toggle=True, toggle_active=True,
                         on_toggle=lambda v: pkexec("aa-teardown" if not v else "aa-enforce", "/etc/apparmor.d/*"))
         sg.add(r)
         box.append(sg)
 
-        pg = Adw.PreferencesGroup()
+        pg = PrefGroup()
         pg.set_title("Profiles")
         pg.set_description("Manage individual AppArmor profiles")
         profiles = self._get_profiles()
@@ -1128,10 +1168,10 @@ class HardwareSecurityPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ug = Adw.PreferencesGroup()
+        ug = PrefGroup()
         ug.set_title("USBGuard")
         ug.set_description("Block unauthorized USB devices at kernel level")
         r1 = BastilleRow("USBGuard daemon", "Block all USB by default-deny policy", "drive-removable-media-symbolic", toggle=True, toggle_active=True,
@@ -1149,13 +1189,13 @@ class HardwareSecurityPage(Gtk.ScrolledWindow):
         ug.add(allow_row)
         box.append(ug)
 
-        mg = Adw.PreferencesGroup()
+        mg = PrefGroup()
         mg.set_title("Intel ME (Management Engine)")
         r = BastilleRow("ME neutralisation", "Set HAP bit via me_cleaner (irreversible)", "emblem-system-symbolic", toggle=True, toggle_active=True)
         mg.add(r)
         box.append(mg)
 
-        tg = Adw.PreferencesGroup()
+        tg = PrefGroup()
         tg.set_title("TPM2")
         for title, sub in [
             ("TPM2 available", "Hardware trusted platform module detected"),
@@ -1172,10 +1212,10 @@ class ScreenLockPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        sg = Adw.PreferencesGroup()
+        sg = PrefGroup()
         sg.set_title("Screen lock")
         r1 = Adw.SpinRow.new_with_range(1, 60, 1)
         r1.set_title("Lock after (minutes)")
@@ -1186,7 +1226,7 @@ class ScreenLockPage(Gtk.ScrolledWindow):
         sg.add(r1); sg.add(r2); sg.add(r3)
         box.append(sg)
 
-        ag = Adw.PreferencesGroup()
+        ag = PrefGroup()
         ag.set_title("Authentication")
         r4 = BastilleRow("Require password to unlock", "PAM authentication on unlock", "dialog-password-symbolic", toggle=True, toggle_active=True)
         r5 = BastilleRow("Require PIN (extra factor)", "Second factor after password", "input-dialpad-symbolic", toggle=True, toggle_active=False)
@@ -1201,17 +1241,17 @@ class UpdatesIntegrityPage(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        box.set_margin_start(32); box.set_margin_end(32)
+        box.set_margin_start(24); box.set_margin_end(24)
         box.set_margin_top(24); box.set_margin_bottom(24)
 
-        ug = Adw.PreferencesGroup()
+        ug = PrefGroup()
         ug.set_title("System updates")
         r1 = BastilleRow("Check for updates", "apt-get update via Tor", "software-update-available-symbolic", activatable=True)
         r2 = BastilleRow("Automatic security updates", "unattended-upgrades for security only", "security-high-symbolic", toggle=True, toggle_active=True)
         ug.add(r1); ug.add(r2)
         box.append(ug)
 
-        ig = Adw.PreferencesGroup()
+        ig = PrefGroup()
         ig.set_title("Package integrity")
         r3 = BastilleRow("Verify APT signatures", "apt-key / signed-by enforced", "channel-secure-symbolic", toggle=True, toggle_active=True)
         r4 = BastilleRow("Tor for APT", "Route apt traffic via tor proxy", "network-vpn-symbolic", toggle=True, toggle_active=True,
@@ -1250,12 +1290,12 @@ class WifiPage(NetworkListPage):
     def build(self):
         self.clear()
         on = system.wifi_enabled()
-        g = Adw.PreferencesGroup()
+        g = PrefGroup()
         sw_row = BastilleRow("Wi-Fi", "Connect to wireless networks", "network-wireless-symbolic", toggle=True,
                              toggle_active=on, on_toggle=self.set_enabled)
         g.add(sw_row)
         self.box.append(g)
-        self.nets = Adw.PreferencesGroup()
+        self.nets = PrefGroup()
         self.nets.set_title("Networks")
         self.box.append(self.nets)
         if on:
@@ -1344,7 +1384,7 @@ class BluetoothPage(NetworkListPage):
 
     def render(self, st, devs):
         self.clear()
-        g = Adw.PreferencesGroup()
+        g = PrefGroup()
         g.add(BastilleRow("Bluetooth", "Bastille keeps Bluetooth blocked until you turn it on",
                           "bluetooth-symbolic", toggle=True, toggle_active=(st == "on"), on_toggle=self.set_enabled))
         self.box.append(g)
@@ -1361,7 +1401,7 @@ class BluetoothPage(NetworkListPage):
             sp.set_description("Turn it on above while you need to pair or use a device.")
             self.box.append(sp)
         else:
-            dg = Adw.PreferencesGroup()
+            dg = PrefGroup()
             dg.set_title("My Devices")
             if not devs:
                 r = Adw.ActionRow()
@@ -1397,7 +1437,7 @@ class BluetoothPage(NetworkListPage):
 class DisplaysPage(NetworkListPage):
     def __init__(self):
         super().__init__()
-        g = Adw.PreferencesGroup()
+        g = PrefGroup()
         g.set_title("Brightness")
         b = system.brightness()
         row = Adw.ActionRow()
@@ -1418,7 +1458,7 @@ class DisplaysPage(NetworkListPage):
 class SoundPage(NetworkListPage):
     def __init__(self):
         super().__init__()
-        g = Adw.PreferencesGroup()
+        g = PrefGroup()
         g.set_title("Output")
         v, muted = system.volume()
         row = Adw.ActionRow()
@@ -1450,7 +1490,7 @@ NAV_ITEMS = [   # (section, [(page name, glyph, page class)])
     ("Security", [
         ("Security & Privacy", "shield", bp.SecurityPrivacyPage),
         ("Security PINs", "key", SecurityPinsPage),
-        ("Screen Lock & Auth", "lock", ScreenLockPage),
+        ("Sign-in & Lockout", "lock", bx.SignInLockoutPage),
         ("Disk Encryption", "lock", bp.DiskEncryptionPage),
         ("Key Management", "key", bp.KeyManagementPage),
         ("AppArmor", "shield", AppArmorPage),
@@ -1469,6 +1509,7 @@ NAV_ITEMS = [   # (section, [(page name, glyph, page class)])
         ("Flatpak Sandbox", "layers", bp.FlatpakPage),
         ("Software Updates", "download", UpdatesIntegrityPage),
         ("Bastille Updates", "refresh", bx.UpdatesPage),
+        ("Lyon", "layers", bx.LyonPage),
     ]),
     ("User", [
         ("Accounts", "user", UsersPage),
@@ -1587,6 +1628,10 @@ class BastilleSettings(Adw.ApplicationWindow):
         initial = {"network": "Wi-Fi & Network", "wifi": "Wi-Fi & Network",
                    "appearance": "Appearance", "security": "Security & Privacy",
                    "language": "Language & Region", "region": "Language & Region"}.get(requested.lower())
+        if not initial and requested:
+            def slug(t):
+                return "".join(c for c in t.lower() if c.isalnum())
+            initial = next((n for n in self._rows if slug(n) == slug(requested)), None)
         first = self._rows.get(initial) or self._rows.get("Security & Privacy")
         if first:
             self.nav.select_row(first)
@@ -1602,12 +1647,14 @@ class BastilleSettings(Adw.ApplicationWindow):
         """Pages not yet rebuilt on the design kit get the same title block as the new ones."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.add_css_class("b2-panel")
+        head_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        head_box.add_css_class("b2-panel-header")
+        head_box.set_margin_start(24)
+        head_box.set_margin_end(24)
         head = Gtk.Label(label=name, xalign=0)
         head.add_css_class("b2-panel-title")
-        head.set_margin_start(32)
-        head.set_margin_top(20)
-        head.set_margin_bottom(4)
-        box.append(head)
+        head_box.append(head)
+        box.append(head_box)
         page.set_vexpand(True)
         box.append(page)
         return box

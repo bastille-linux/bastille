@@ -1,6 +1,13 @@
-<title>Bastille</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bastille is a Debian live and installable desktop with encrypted storage and security tools.">
+<title>Bastille OS — Secure Debian Desktop</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="site.css">
 
 <style>
 :root {
@@ -278,8 +285,8 @@ footer {
 @media (max-width: 680px) {
   .hero .inner { flex-direction: column-reverse; gap: 40px; }
   .hero-logo { align-self: flex-start; }
-  .nav-links { gap: 16px; }
-  .nav-links li:not(:last-child) { display: none; }
+  .nav-inner { height: auto; min-height: 56px; padding-block: 10px; align-items: flex-start; flex-direction: column; }
+  .nav-links { flex-wrap: wrap; gap: 10px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
@@ -306,11 +313,13 @@ footer {
       Bastille
     </a>
     <ul class="nav-links">
+      <li><a href="documentation.html">Docs</a></li>
+      <li><a href="whats-new.html">What's New</a></li>
       <li><a href="features.html">Features</a></li>
       <li><a href="threat-model.html">Threat model</a></li>
       <li><a href="build.html">Build</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille" target="_blank" rel="noopener">Source</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener" class="nav-cta">GitHub →</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille" target="_blank" rel="noopener">Source</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/releases" target="_blank" rel="noopener" class="nav-cta">Download →</a></li>
     </ul>
   </div>
 </nav>
@@ -318,16 +327,15 @@ footer {
 <section class="hero">
   <div class="inner">
     <div class="hero-text">
-      <p class="hero-eyebrow">Privacy-hardened desktop Linux</p>
+      <p class="hero-eyebrow">Bastille OS 1.1.0 · “Hyena”</p>
       <h1 class="hero-title">Bastille</h1>
       <p class="hero-sub">
-        A Debian-based live OS built for people who need their computer to keep secrets.
-        Forced VPN kill-switch, split-key LUKS2 encryption, duress PINs,
-        I2P routing, and hardened firmware defaults — operational security
-        that holds under pressure.
+        A security-focused Debian 13 desktop that runs from USB or installs to an
+        encrypted disk. Built with Sway, OpenRC, AppArmor, USBGuard, and recovery
+        tools for updates and user data.
       </p>
       <div class="hero-actions">
-        <a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener" class="btn-primary">
+        <a href="https://github.com/bastille-linux/bastille/releases" target="_blank" rel="noopener" class="btn-primary">
           Download ISO
         </a>
         <a href="features.html" class="btn-secondary">
@@ -362,26 +370,45 @@ footer {
   </div>
 </section>
 
+<section class="section homepage-whats-new" id="whats-new">
+  <div class="inner">
+    <p class="section-label">Latest release · 15 November 2026</p>
+    <div class="homepage-release-heading">
+      <div>
+        <h2 class="section-title">What's New in 1.1.0</h2>
+        <p class="homepage-release-intro">Hyena brings a refreshed Settings app and a bigger app catalogue.</p>
+      </div>
+      <a class="btn-secondary" href="whats-new.html">All release notes →</a>
+    </div>
+    <div class="homepage-release-grid">
+      <article><h3>More complete Settings</h3><p>Dedicated controls for power, display, sound, input, notifications, language, and accessibility.</p></article>
+      <article><h3>Personalization</h3><p>Appearance now includes a configuration editor, with a consistent design for app settings.</p></article>
+      <article><h3>Expanded app store</h3><p>A larger selection of apps with refreshed native icons.</p></article>
+    </div>
+  </div>
+</section>
+
 <section class="section" id="about">
   <div class="inner">
     <p class="section-label">About</p>
-    <h2 class="section-title">The OS that doesn't trust the network, the hardware, or you.</h2>
+    <h2 class="section-title">A temporary desktop, an encrypted install, and documented limits.</h2>
     <div class="section-body">
       <p>
-        Bastille is a spiritual successor to the 2002 Shmoo Group <em>Tinfoil Hat Linux</em> floppy distro —
-        updated for a threat landscape that includes hardware-level attacks, forensic extraction tools,
-        and always-on adversarial networks. It runs as a live system off USB, boots entirely to RAM,
-        and leaves nothing on the host machine when you remove the drive.
+        Bastille is a Debian 13 (Trixie) live and installable Linux desktop. The
+        live session is ephemeral and runs from RAM; the installer creates a
+        persistent system with an encrypted root filesystem. Images are built
+        for amd64 and arm64.
       </p>
       <p>
-        Every design decision assumes the worst case: the network is hostile, the USB port is a weapon,
-        and physical access to the device is a real possibility. Bastille is not a convenience OS.
-        It is built for people who need operational security that holds under pressure.
+        Security features include a WireGuard network guard, encrypted DNS,
+        AppArmor, USBGuard, hostname randomisation, and optional duress actions.
+        Hardware support and protection depend on the device and its setup.
       </p>
       <p>
-        The desktop is GNOME. AppArmor profiles, dconf policy locks, and no-sudo user accounts
-        are the compensating controls. The build is fully reproducible from source using
-        <strong>live-build</strong> on a Debian host — no binary blobs added after the Debian base.
+        The desktop uses Sway with OpenRC. Bastille includes a graphical installer,
+        first-boot setup, signed-repository updates, local recovery points, and
+        age-encrypted home backups. See the <a href="threat-model.html">threat model</a>
+        for limits and assumptions.
       </p>
     </div>
 
@@ -389,7 +416,17 @@ footer {
       <a class="page-nav-card" href="features.html">
         <span class="page-nav-card-label">→ Next</span>
         <span class="page-nav-card-title">Features</span>
-        <p>VPN kill-switch, LUKS2, duress PINs, USBGuard, firmware hardening, I2P.</p>
+        <p>Network controls, encrypted installation, USB protection, and recovery tools.</p>
+      </a>
+      <a class="page-nav-card" href="updates.html">
+        <span class="page-nav-card-label">Guide</span>
+        <span class="page-nav-card-title">Updates</span>
+        <p>Update a live USB or installed system and recover a previous live image.</p>
+      </a>
+      <a class="page-nav-card" href="documentation.html">
+        <span class="page-nav-card-label">Reference</span>
+        <span class="page-nav-card-title">Documentation</span>
+        <p>Find installation, update, build, and security guides.</p>
       </a>
       <a class="page-nav-card" href="threat-model.html">
         <span class="page-nav-card-label">Reference</span>
@@ -409,9 +446,12 @@ footer {
   <div class="footer-inner">
     <span class="footer-name">Bastille</span>
     <ul class="footer-links">
-      <li><a href="https://github.com/ker0s3ner/bastille" target="_blank" rel="noopener">GitHub</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener">Releases</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/issues" target="_blank" rel="noopener">Issues</a></li>
+      <li><a href="documentation.html">Documentation</a></li>
+      <li><a href="whats-new.html">What's New</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/issues" target="_blank" rel="noopener">Issues</a></li>
     </ul>
   </div>
 </footer>
+</body>
+</html>

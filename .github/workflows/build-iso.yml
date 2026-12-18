@@ -51,6 +51,11 @@ jobs:
           bash scripts/test-update-rollback.sh
           bash scripts/test-backup-safety.sh
           bash scripts/test-backup-roundtrip.sh
+          bash scripts/test-authpolicy.sh
+          bash scripts/test-wm-registry.sh
+          bash scripts/test-lyon.sh
+          bash scripts/test-rice-store.sh
+          bash scripts/test-appflags.sh
 
       - name: Validate dnscrypt-proxy config
         run: |
@@ -143,7 +148,7 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
-          body_path: .github/release-notes-v1.5.1.md
+          body_path: .github/release-notes-v2.0.0.md
           draft: false
           files: |
             bastille-live-amd64.iso

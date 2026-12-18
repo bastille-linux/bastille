@@ -63,11 +63,16 @@ button.pri { background: #2a78d6; border-color: #2a78d6; color: #fff; font-weigh
 button.pri:hover { background: #3385e3; }
 button.pri:disabled { opacity: 0.55; }
 button.ghost { background: rgba(21,21,21,0.72); min-height: 36px; padding: 0 12px; border-radius: 9px; }
-button.power { min-width: 52px; min-height: 52px; padding: 0; border-radius: 26px; background: #1e1e1d;
-               border: 1px solid rgba(255,255,255,0.14); }
-button.power:hover { background: #2a2a29; }
-button.power:active { background: #333332; }
-.plabel { font-size: 12px; color: #c3c2b7; }
+.powerbar { background: rgba(21,21,21,0.72); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 5px; }
+button.pbtn { min-height: 38px; padding: 0 18px 0 14px; border-radius: 999px; background: transparent; background-image: none;
+              border: none; box-shadow: none; color: #e6e5e0; font-size: 13px; font-weight: 500; }
+button.pbtn:hover { background: rgba(255,255,255,0.10); color: #ffffff; }
+button.pbtn:active { background: rgba(255,255,255,0.16); }
+button.pbtn.danger:hover { background: rgba(244,112,112,0.18); color: #ff8a8a; }
+button.pbtn.confirm { background: #d64545; color: #fff; font-weight: 600; }
+button.pbtn.confirm:hover { background: #e55454; color: #fff; }
+.pdivider { background: rgba(255,255,255,0.14); min-width: 1px; margin: 9px 2px; }
+.pask { font-size: 13px; color: #c3c2b7; padding: 0 12px 0 16px; }
 dropdown.lang button { background: rgba(21,21,21,0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
                        min-height: 36px; padding: 0 10px; box-shadow: none; color: #f0efec; font-size: 13px; }
 dropdown.userpick button { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
@@ -247,26 +252,69 @@ class GreeterWindow(Adw.ApplicationWindow):
         top.append(self.lang_drop)
         overlay.add_overlay(top)
 
-        # bottom-centre: Restart / Shut Down — round buttons with a caption, like the macOS login window
-        bar = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
-        bar.set_margin_bottom(36)
-        for nm, label, act in (("restart", "Restart", "reboot"), ("power", "Shut Down", "poweroff")):
-            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            b = Gtk.Button(halign=Gtk.Align.CENTER)
-            b.add_css_class("btn"); b.add_css_class("power")
-            b.set_child(icon(nm, "#f0efec", 22))
-            b.set_tooltip_text(t(label))
-            b.connect("clicked", lambda _b, a=act: power(a))
-            cap = Gtk.Label(label=t(label))
-            cap.add_css_class("plabel")
-            col.append(b); col.append(cap)
-            bar.append(col)
-        overlay.add_overlay(bar)
+        # bottom-centre: one glass pill with Restart and Shut Down; a click asks "are you sure?" in place
+        self.power_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140,
+                                     hhomogeneous=False, vhomogeneous=False, interpolate_size=True)
+        self.power_stack.add_css_class("powerbar")
+        self.power_stack.set_halign(Gtk.Align.CENTER)
+        self.power_stack.set_valign(Gtk.Align.END)
+        self.power_stack.set_margin_bottom(40)
+        self.power_stack.add_named(self._power_choices(), "choose")
+        self.power_stack.add_named(Gtk.Box(), "ask")
+        overlay.add_overlay(self.power_stack)
+        self._power_timer = 0
         self.set_content(overlay)
 
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
         self.entry.grab_focus()
+
+    def _pill_button(self, glyph, text, danger=False):
+        b = Gtk.Button()
+        b.add_css_class("pbtn")
+        if danger:
+            b.add_css_class("danger")
+        row = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        row.append(icon(glyph, "#e6e5e0", 17))
+        row.append(Gtk.Label(label=t(text)))
+        b.set_child(row)
+        return b
+
+    def _power_choices(self):
+        box = Gtk.Box(spacing=0)
+        restart = self._pill_button("restart", "Restart")
+        restart.connect("clicked", lambda *_: self._ask_power("reboot", "Restart", "restart"))
+        off = self._pill_button("power", "Shut Down", danger=True)
+        off.connect("clicked", lambda *_: self._ask_power("poweroff", "Shut Down", "power"))
+        div = Gtk.Box()
+        div.add_css_class("pdivider")
+        box.append(restart); box.append(div); box.append(off)
+        return box
+
+    def _ask_power(self, action, text, glyph):
+        old = self.power_stack.get_child_by_name("ask")
+        self.power_stack.remove(old)
+        ask = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
+        q = Gtk.Label(label=t("Restart now?") if action == "reboot" else t("Shut down now?"))
+        q.add_css_class("pask")
+        cancel = Gtk.Button(label=t("Cancel"))
+        cancel.add_css_class("pbtn")
+        cancel.connect("clicked", lambda *_: self._cancel_power())
+        go = Gtk.Button(label=t(text))
+        go.add_css_class("pbtn"); go.add_css_class("confirm")
+        go.connect("clicked", lambda *_: power(action))
+        ask.append(q); ask.append(cancel); ask.append(go)
+        self.power_stack.add_named(ask, "ask")
+        self.power_stack.set_visible_child_name("ask")
+        if self._power_timer:
+            GLib.source_remove(self._power_timer)
+        self._power_timer = GLib.timeout_add_seconds(8, self._cancel_power)
+
+    def _cancel_power(self):
+        self._power_timer = 0
+        self.power_stack.set_visible_child_name("choose")
+        self.entry.grab_focus()
+        return False
 
     @staticmethod
     def initials(name):

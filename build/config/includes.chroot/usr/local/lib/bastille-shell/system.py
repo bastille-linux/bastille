@@ -53,9 +53,17 @@ def spawn(cmd):
 WINDOW_MANAGERS = {"sway", "i3", "hyprland", "windowmaker"}
 
 
+def _registry_wms():
+    try:
+        with open("/usr/share/bastille/wm/registry.json") as f:
+            return {k for k in json.load(f) if not k.startswith("_")}
+    except (OSError, ValueError):
+        return set()
+
+
 def window_manager():
     selected = os.environ.get("BASTILLE_WINDOW_MANAGER", "").lower()
-    if selected in WINDOW_MANAGERS:
+    if selected in WINDOW_MANAGERS or selected in _registry_wms():
         return selected
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         return "hyprland"
@@ -118,13 +126,44 @@ def _x11_windows():
     return out
 
 
+def _wm_entry(manager=None):
+    try:
+        with open("/usr/share/bastille/wm/registry.json") as f:
+            return json.load(f).get(manager or window_manager(), {})
+    except (OSError, ValueError):
+        return {}
+
+
+def _generic_kind(manager):
+    """'x11' / 'wayland' for registry window managers without a hand-written adapter, else ''."""
+    if manager in ("sway", "i3", "hyprland", "windowmaker"):
+        return ""
+    return _wm_entry(manager).get("type", "")
+
+
+def _wlr_windows():
+    """Windows of a generic wlroots compositor (labwc, Wayfire) through wlrctl's foreign-toplevel client."""
+    out = []
+    for line in run(["wlrctl", "toplevel", "list"]).splitlines():
+        app, _, title = line.partition(":")
+        app = app.strip()
+        if not app:
+            continue
+        out.append({"app": app, "app_id": app, "class": "", "instance": "", "sandbox_app_id": "",
+                    "sandbox_engine": "", "title": title.strip(), "focused": False, "visible": True,
+                    "scratchpad": False, "id": app, "pid": 0})
+    return out
+
+
 def sway_windows_full():
-    """Return a common window shape for Sway, i3, Hyprland, and Window Maker."""
+    """Return a common window shape for every supported window manager."""
     manager = window_manager()
     if manager == "hyprland":
         return _hypr_windows()
-    if manager == "windowmaker":
+    if manager == "windowmaker" or _generic_kind(manager) == "x11":
         return _x11_windows()
+    if _generic_kind(manager) == "wayland":
+        return _wlr_windows()
     out = []
 
     def walk(n):
@@ -203,6 +242,8 @@ def focus_window(win):
         if win.get("scratchpad"):
             spawn(["hyprctl", "dispatch", "togglespecialworkspace", "minimized"])
         spawn(["hyprctl", "dispatch", "focuswindow", f"address:{wid}"])
+    elif _generic_kind(manager) == "wayland":
+        spawn(["wlrctl", "toplevel", "focus", f"app_id:{wid}"])
     else:
         spawn(["wmctrl", "-ia", str(wid)])
 
@@ -216,6 +257,8 @@ def minimize_window(win):
         sway_msg(f"[con_id={wid}]", "move", "scratchpad")
     elif manager == "hyprland":
         spawn(["hyprctl", "dispatch", "movetoworkspace", f"special:minimized,address:{wid}"])
+    elif _generic_kind(manager) == "wayland":
+        spawn(["wlrctl", "toplevel", "minimize", f"app_id:{wid}"])
     else:
         spawn(["wmctrl", "-ir", str(wid), "-b", "add,hidden"])
 
@@ -227,7 +270,10 @@ def power(action):
 
 def quit_window_manager():
     manager = window_manager()
-    if manager == "windowmaker":
+    command = _wm_entry(manager).get("quit")
+    if command:
+        spawn(command)
+    elif manager == "windowmaker":
         spawn(["pkill", "-TERM", "-x", "wmaker"])
     else:
         sway_msg("exit")

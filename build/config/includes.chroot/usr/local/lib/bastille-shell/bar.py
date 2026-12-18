@@ -281,9 +281,20 @@ class Dock:
 
     def _icon(self, info, fallback, size=48):
         if info:
+            kind = icons.system_kind(system.desktop_base(info))
+            if kind:
+                return icons.tile(kind, size)
+        else:
+            kind = icons.system_kind(fallback)      # no desktop entry (e.g. a bare foot window): same system tiles
+            if kind:
+                return icons.tile(kind, size)
+        if info:
             try:
                 gicon = info.get_icon()
                 if gicon:
+                    nice = icons.fitted(gicon, size)
+                    if nice is not None:
+                        return nice
                     image = Gtk.Image.new_from_gicon(gicon)
                     image.set_pixel_size(size)
                     return icons.squircle(image, size)
@@ -352,6 +363,9 @@ class Dock:
             col.append(icons.tile(kind, 48))
         else:
             app_id = system.desktop_base(info) if info else ""
+            if not app_id and windows:
+                w = windows[0]          # a window with no desktop entry still tells us what it is
+                app_id = (w.get("app_id") or w.get("class") or w.get("app") or "").strip()
             col.append(self._icon(info, app_id or "application-x-executable"))
         dot = Gtk.Box(halign=Gtk.Align.CENTER)
         dot.add_css_class("dot")

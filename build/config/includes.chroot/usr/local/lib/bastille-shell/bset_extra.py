@@ -76,24 +76,36 @@ def switch_row(glyph, tone, title, desc, active, on_change):
 RICE_ROOT = os.path.join(CONFIG_DIR, "rices")
 RICE_ACTIVE = os.path.join(CONFIG_DIR, "active-rice.json")
 RICE_BACKUPS = os.path.join(CONFIG_DIR, "rice-backups")
-RICE_WMS = {
-    "sway": ("Sway", ".config/sway/config", "sway", "wayland"),
-    "i3": ("i3", ".config/i3/config", "i3", "x11"),
-    "hyprland": ("Hyprland", ".config/hypr/hyprland.lua", "Hyprland", "wayland"),
-    "windowmaker": ("Window Maker", "GNUstep/Defaults/WindowMaker", "wmaker", "x11"),
-}
-RICE_HOME_FILES = (
-    ".config/sway/config",
-    ".config/i3/config",
-    ".config/hypr/hyprland.lua",
-    "GNUstep/Defaults/WindowMaker",
-    ".config/foot/foot.ini",
-    ".config/alacritty/alacritty.toml",
-    ".config/kitty/kitty.conf",
-    ".config/swaylock/config",
-    ".config/bastille/user.css",
-    ".config/bastille/appearance.json",
-)
+def _load_wm_registry():
+    """(label, config path under $HOME, binary, session kind) per window manager, from the shared registry."""
+    fallback = {
+        "sway": ("Sway", ".config/sway/config", "sway", "wayland"),
+        "i3": ("i3", ".config/i3/config", "i3", "x11"),
+        "hyprland": ("Hyprland", ".config/hypr/hyprland.lua", "Hyprland", "wayland"),
+        "windowmaker": ("Window Maker", "GNUstep/Defaults/WindowMaker", "wmaker", "x11"),
+    }
+    try:
+        with open("/usr/share/bastille/wm/registry.json") as f:
+            raw = json.load(f)
+        reg = {k: (v["label"], v["config"], v["binary"], v["type"]) for k, v in raw.items() if not k.startswith("_")}
+        return reg or fallback, {k: v for k, v in raw.items() if not k.startswith("_")}
+    except (OSError, ValueError, KeyError):
+        return fallback, {}
+
+
+RICE_WMS, WM_REGISTRY = _load_wm_registry()
+RICE_HOME_FILES = tuple(dict.fromkeys(
+    [v[1] for v in RICE_WMS.values()] + [
+        ".config/sxhkd/sxhkdrc",
+        ".icewm/keys",
+        ".fluxbox/keys",
+        ".config/foot/foot.ini",
+        ".config/alacritty/alacritty.toml",
+        ".config/kitty/kitty.conf",
+        ".config/swaylock/config",
+        ".config/bastille/user.css",
+        ".config/bastille/appearance.json",
+    ]))
 RICE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -253,6 +265,9 @@ def _rice_validate(rice_id, override_config=None, manager_override=None):
     try:
         if manager == "windowmaker":
             return True, "Window Maker preferences are ready to load at next login."
+        check = WM_REGISTRY.get(manager, {}).get("check")
+        if check:
+            return _generic_wm_check(manager, check, text)
         with tempfile.TemporaryDirectory(prefix="bastille-rice-") as temp:
             config_check = os.path.join(temp, "config")
             with open(config_check, "w") as f:
@@ -285,6 +300,34 @@ def _rice_validate(rice_id, override_config=None, manager_override=None):
         detail = (result.stderr or result.stdout).strip().splitlines()
         return False, (detail[-1][:240] if detail else f"{RICE_WMS[manager][0]} rejected this config.")
     return True, f"{RICE_WMS[manager][0]} config is valid."
+
+
+def _generic_wm_check(manager, check, text):
+    """Syntax checks for the registry window managers that have no built-in `--check` mode."""
+    label = RICE_WMS[manager][0]
+    try:
+        if check == "xml":
+            import xml.etree.ElementTree as ET
+            ET.fromstring(text)
+        elif check == "ini":
+            import configparser
+            configparser.ConfigParser().read_string(text)
+        elif check == "sh":
+            r = subprocess.run(["sh", "-n"], input=text, capture_output=True, text=True, timeout=10)
+            if r.returncode:
+                return False, (r.stderr.strip().splitlines() or [f"{label} script has a syntax error."])[-1][:240]
+        elif check == "awesome":
+            with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as tmp:
+                tmp.write(text)
+            try:
+                r = subprocess.run(["awesome", "-k", "-c", tmp.name], capture_output=True, text=True, timeout=15)
+            finally:
+                os.remove(tmp.name)
+            if r.returncode:
+                return False, ((r.stderr or r.stdout).strip().splitlines() or [f"{label} rejected this config."])[-1][:240]
+    except Exception as e:  # noqa: BLE001
+        return False, f"{label} config is not valid: {str(e)[:200]}"
+    return True, f"{label} config is valid."
 
 
 def _rice_make_backup(label="before-apply"):
@@ -334,12 +377,14 @@ def _rice_install_home(profile_home):
 
 
 def _rice_reload(manager):
-    commands = {"sway": ["swaymsg", "reload"], "i3": ["i3-msg", "reload"],
-                "hyprland": ["hyprctl", "reload"], "windowmaker": ["wmaker", "--replace"]}
-    command = commands.get(manager)
-    if not command:
+    if manager not in RICE_WMS:
         raise ValueError(f"Unsupported window manager: {manager}")
-    result = subprocess.run(command, capture_output=True, text=True, timeout=12)
+    command = (WM_REGISTRY.get(manager) or {}).get("reload")
+    if command is None:
+        # Wayfire reloads its ini by itself; spectrwm applies it at next login.
+        result = subprocess.CompletedProcess([], 0, "", "")
+    else:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=12)
     if result.returncode or "error" in (result.stdout + result.stderr).lower():
         detail = (result.stderr or result.stdout).strip().splitlines()
         raise RuntimeError(detail[-1][:240] if detail else f"{RICE_WMS[manager][0]} did not accept the reload command.")
@@ -633,6 +678,8 @@ CONFIG_FILES = [
     ("i3 (window manager)", "~/.config/i3/config", "/etc/skel/.config/i3/config", "i3"),
     ("Hyprland (window manager)", "~/.config/hypr/hyprland.lua", "/etc/skel/.config/hypr/hyprland.lua", "hyprland"),
     ("Window Maker preferences", "~/GNUstep/Defaults/WindowMaker", None, "windowmaker"),
+    *[(f"{v[0]} (window manager)", "~/" + v[1], "/etc/skel/" + v[1], k)
+      for k, v in RICE_WMS.items() if k not in ("sway", "i3", "hyprland", "windowmaker")],
     ("Terminal (foot)", "~/.config/foot/foot.ini", None, "none"),
     ("Terminal (Alacritty)", "~/.config/alacritty/alacritty.toml", None, "none"),
     ("Terminal (Kitty)", "~/.config/kitty/kitty.conf", None, "none"),
@@ -983,6 +1030,65 @@ class ConfigEditor(Gtk.Box):
             self.msg.set_text("Cleared — press Save & apply to keep it.")
 
 
+class RiceStorePanel(Gtk.Box):
+    """Browse and download shell themes, terminal colour schemes and window-manager setups."""
+
+    def __init__(self, rices):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.rices = rices
+        import rice_store
+        self.rs = rice_store
+        self.msg = label("Looking for items…", "b2-desc", wrap=True)
+        self.append(self.msg)
+        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.append(self.list)
+        bg(lambda: self.rs.catalog(set(RICE_HOME_FILES)), self._show)
+
+    def _show(self, items):
+        child = self.list.get_first_child()
+        while child:
+            self.list.remove(child)
+            child = self.list.get_first_child()
+        if not items:
+            self.msg.set_text("The store has nothing to show right now.")
+            return
+        self.msg.set_text("Items install as a new, inactive profile. Review it, then apply it from the list above. "
+                          "Window-manager setups can run commands: install only ones you trust.")
+        labels = {"shell": "Shell themes", "terminal": "Terminal colours", "rice": "Window-manager setups"}
+        for kind in ("shell", "terminal", "rice"):
+            rows = []
+            for it in items:
+                if it["kind"] != kind:
+                    continue
+                online = it.get("origin") == "online"
+                row = Row({"shell": "sparkle", "terminal": "term", "rice": "layers"}.get(kind, "apps"), "bl", it["name"],
+                          f"{it['description']}" + (f"  ·  by {it['author']}" if it["author"] else "") +
+                          ("  ·  online" if online else ""),
+                          button("Get", lambda i=it: self._get(i), "pri"))
+                rows.append(row)
+            if rows:
+                self.list.append(section(labels[kind], *rows))
+
+    def _get(self, item):
+        self.msg.set_text(f"Downloading {item['name']}…")
+
+        def work():
+            files = self.rs.fetch_files(item)
+            existing = {p["id"] for p in _rice_profiles()}
+            return self.rs.install(item, RICE_ROOT, files, existing)
+
+        def done(rid):
+            if rid:
+                self.msg.set_text(f"Added “{item['name']}” as a new profile. Select it in the list above to review and apply.")
+                try:
+                    self.rices.refresh(rid)
+                except Exception:  # noqa: BLE001
+                    pass
+            else:
+                self.msg.set_text(f"Could not install {item['name']}: checksum or download problem. Nothing was changed.")
+        bg(work, done)
+
+
 class AppearancePage(Page):
     def __init__(self):
         super().__init__("Appearance", "Colours, windows, wallpaper and your own config files")
@@ -1067,6 +1173,12 @@ class AppearancePage(Page):
         self.add(label("Create independent desktop profiles for Sway, i3, Hyprland and Window Maker. Same-session changes reload now; switching between X11 and Wayland is applied at next login so your running apps stay in their current session.",
                        "b2-desc", wrap=True))
         self.add(self.rices)
+
+        # Store: shells and known-good configs
+        self.add(label("STORE", "b2-section-title"))
+        self.add(label("Download shell themes, terminal colour schemes and window-manager setups. Every file is "
+                       "checked against a checksum before it is saved.", "b2-desc", wrap=True))
+        self.add(RiceStorePanel(self.rices))
 
         # The editor writes into the selected profile and applies only after
         # validating Sway's configuration, leaving a rollback point first.
@@ -1703,3 +1815,277 @@ class DisplayPage(Page):
             lines = [f"exec_always --no-startup-id sh -c \"pkill -x wlsunset; exec {cmd}\""]
             bg(lambda: sh(f"setsid {cmd} >/dev/null 2>&1 &"))
         write_sway_input("night", lines or ["# night light off"])
+
+
+# ── Sign-in & Lockout (what is asked, when, how often, what happens after failures) ──────────
+
+class SignInLockoutPage(Page):
+    """Edits /etc/bastille/auth-policy.json through bastille-authpolicy (polkit admin prompt on Apply)."""
+
+    MINUTES = [("1 minute", 1), ("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15),
+               ("30 minutes", 30), ("1 hour", 60), ("4 hours", 240)]
+    TRIES = [("3 attempts", 3), ("5 attempts", 5), ("7 attempts", 7), ("10 attempts", 10)]
+    WINDOWS = [("5 minutes", 300), ("15 minutes", 900), ("1 hour", 3600), ("24 hours", 86400)]
+    LOCKS = [("30 seconds", 30), ("10 minutes", 600), ("1 hour", 3600), ("24 hours", 86400)]
+    ACTIONS = [("Pause sign-in briefly", "delay"), ("Lock the account for a while", "lock-account"),
+               ("Log the user out", "logout"), ("Restart the computer", "reboot"),
+               ("Power off the computer", "poweroff")]
+
+    def __init__(self):
+        super().__init__("Sign-in & Lockout", "What Bastille asks for, how often, and what happens after wrong passwords")
+        import authpolicy
+        self.ap = authpolicy
+        self.p = authpolicy.load()
+        self.dirty = False
+
+        self.section("Sign-in",
+                     choice(Row("lock", "bl", "Login screen asks for", "The PIN option keeps the duress PIN working"),
+                            [("PIN or password", "pin-or-password"), ("Password only", "password")],
+                            self.p["login"]["method"], lambda v: self._set("login", "method", v)))
+
+        sudo_rows = [
+            choice(Row("key", "am", "Terminal administrator prompts (sudo)", "How often sudo asks for your password"),
+                   [("Every time", "always"), ("After a timeout", "minutes"), ("Once per terminal session", "session")],
+                   self.p["sudo"]["reprompt"], lambda v: self._set("sudo", "reprompt", v)),
+            choice(Row("clock", "", "Remember sudo password for", "Used when the setting above is “After a timeout”"),
+                   self.MINUTES, self.p["sudo"]["minutes"], lambda v: self._set("sudo", "minutes", v)),
+            choice(Row("shield", "bl", "App administrator prompts", "Settings, Store, Updates and other apps (Bastille keeps it for about 5 minutes)"),
+                   [("Every time", "always"), ("Remember briefly", "keep")],
+                   self.p["admin"]["reprompt"], lambda v: self._set("admin", "reprompt", v)),
+        ]
+        self.section("Administrator prompts", *sudo_rows)
+
+        lo = self.p["lockout"]
+        self.section("After failed attempts",
+                     switch_row("shield", "rd", "Limit wrong passwords", "Count failures at sign-in and for sudo",
+                                lo["enabled"], lambda a: self._set("lockout", "enabled", a)),
+                     choice(Row("lock", "", "Allow", "Wrong attempts before the action below"),
+                            self.TRIES, lo["max_failures"], lambda v: self._set("lockout", "max_failures", v)),
+                     choice(Row("clock", "", "Counted within", "Older failures are forgotten after this long"),
+                            self.WINDOWS, lo["window_s"], lambda v: self._set("lockout", "window_s", v)),
+                     choice(Row("power", "rd", "Then", "What happens when the limit is reached"),
+                            self.ACTIONS, lo["action"], lambda v: self._set("lockout", "action", v)),
+                     choice(Row("clock", "", "Account stays locked for", "Used by “Lock the account” and a brief pause"),
+                            self.LOCKS, lo["unlock_s"], lambda v: self._set("lockout", "unlock_s", v)),
+                     switch_row("user", "am", "Include the root account", "Risky: root can also be locked out",
+                                lo["include_root"], lambda a: self._set("lockout", "include_root", a)))
+
+        self.warn = label("", "b2-desc", wrap=True)
+        self.add(self.warn)
+        self.status = label("", "b2-desc", wrap=True)
+        self.add(self.status)
+        actions = Row("check", "gn", "Apply these rules", "Asks for an administrator password",
+                      button("Apply", self._apply, "pri"), button("Restore stock rules", self._restore))
+        self.section("", actions)
+        self._refresh_warnings()
+
+    def _set(self, group, key, val):
+        self.p[group][key] = val
+        self.p = self.ap.normalize(self.p)
+        self.dirty = True
+        self._refresh_warnings()
+        self.status.set_text("Changes not applied yet.")
+
+    def _refresh_warnings(self):
+        w = self.ap.warnings(self.p)
+        self.warn.set_text("\n".join("⚠ " + x for x in w))
+        self.warn.set_visible(bool(w))
+
+    def _run(self, *args, on_done=None):
+        def work():
+            r = subprocess.run(["pkexec", "/usr/local/sbin/bastille-authpolicy", *args],
+                               capture_output=True, text=True, timeout=120)
+            GLib.idle_add(on_done, r.returncode, (r.stdout + r.stderr).strip())
+        bg(work)
+
+    def _apply(self):
+        fd, path = tempfile.mkstemp(prefix="bastille-auth-", suffix=".json")
+        with os.fdopen(fd, "w") as f:
+            json.dump(self.p, f)
+        os.chmod(path, 0o644)
+
+        def done(rc, out):
+            os.remove(path)
+            self.dirty = rc != 0
+            self.status.set_text("Applied." if rc == 0 else "Not applied: " + (out or "cancelled or failed"))
+        self._run("save-apply", path, on_done=done)
+
+    def _restore(self):
+        def done(rc, out):
+            self.status.set_text("Stock rules restored." if rc == 0 else "Failed: " + (out or "cancelled"))
+        self._run("disable", on_done=done)
+
+
+# ── Lyon: backends, USE flags, generations ────────────────────────────────────
+
+LYON = "/usr/local/bin/lyon"
+LYON_BACKENDS = [("Binary (fast, Arch-like)", "binary"), ("Source (Gentoo-like)", "source"),
+                 ("Coded (declarative, Nix-like)", "coded"), ("Hybrid (binary + flagged source)", "hybrid"),
+                 ("Flatpak first", "flatpak")]
+
+
+def _entry(text="", placeholder="", width=260):
+    e = Gtk.Entry(text=text, placeholder_text=placeholder)
+    e.set_size_request(width, -1)
+    e.set_valign(Gtk.Align.CENTER)
+    return e
+
+
+class LyonPage(Page):
+    """The Lyon package layer: pick a backend, set USE flags, see the plan, apply, roll back."""
+
+    def __init__(self):
+        super().__init__("Lyon", "Declarative packages with USE flags and rollbackable generations")
+        import sys as _sys
+        _sys.path.insert(0, "/usr/local/lib")
+        from lyon import spec as lspec, engine as lengine
+        self.lspec, self.lengine = lspec, lengine
+        try:
+            with open(lspec.SPEC_PATH) as f:
+                self.spec = lspec.parse(f.read())
+        except (OSError, lspec.SpecError):
+            self.spec = lspec.normalize({})
+        self.state = lengine.load_state()
+        self.dirty = False
+
+        pending = os.path.exists("/var/lib/lyon/first-switch-pending")
+        if pending:
+            self.section("", Row("info", "am", "Your Lyon setup has not been applied yet",
+                                 "The installer wrote your spec. Press Apply to install it now.",
+                                 button("Apply now", self._apply, "pri")))
+        self.section("Status",
+                     Row("info", "bl", f"Generation {self.state['generation']}",
+                         f"{len(self.state['packages'])} packages managed by Lyon"),
+                     choice(Row("layers", "pu", "Default backend", "How new packages are installed unless one says otherwise"),
+                            LYON_BACKENDS, self.spec["lyon"]["backend"], self._backend))
+
+        self.flags = _entry(" ".join(self.spec["use"]["flags"]), "wayland pipewire -x11", 300)
+        self.flags.connect("changed", lambda e: self._edit_flags(e.get_text()))
+        self.flag_err = label("", "b2-desc", wrap=True)
+        self.section("USE flags",
+                     Row("sliders", "bl", "Global flags", "Space-separated; a leading - turns a flag off", self.flags),
+                     self.flag_err)
+
+        self.pkg_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(self.pkg_card)
+        self._rebuild_packages()
+
+        self.new_name = _entry("", "package or Flatpak ID", 200)
+        self.new_flags = _entry("", "+flag -flag", 160)
+        self.new_backend = select([l for l, _v in LYON_BACKENDS], 0)
+        self.section("Add a package",
+                     Row("plus", "gn", "Package", "Debian name, or a Flatpak application ID for the Flatpak backend",
+                         self.new_name, self.new_backend),
+                     Row("sliders", "", "Flags for this package", "Overrides the global flags", self.new_flags,
+                         button("Add", self._add, "pri")))
+
+        self.out = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.msg = label("", "b2-desc", wrap=True)
+        self.section("Apply",
+                     Row("check", "gn", "Plan, apply and verify",
+                         "Plan shows what would change. Apply makes the system match the spec.",
+                         button("Plan", self._plan), button("Apply", self._apply, "pri"), button("Verify", self._verify)))
+        self.add(self.msg)
+        self.add(self.out)
+
+        gens = lengine.list_generations()
+        rows = [Row("clock", "", f"Generation {g['n']}", f"{g['time']} · {g['packages']} packages",
+                    button("Roll back to this", lambda n=g["n"]: self._rollback(n))) for g in reversed(gens[-8:])]
+        if rows:
+            self.section("Generations", *rows)
+
+    # -- editing -------------------------------------------------------------
+    def _backend(self, value):
+        self.spec["lyon"]["backend"] = value
+        self.dirty = True
+
+    def _edit_flags(self, text):
+        toks = text.split()
+        try:
+            self.lspec.normalize({"use": {"flags": toks}})
+            self.flag_err.set_text("")
+            self.spec["use"]["flags"] = toks
+            self.dirty = True
+        except self.lspec.SpecError as e:
+            self.flag_err.set_text("⚠ " + str(e))
+
+    def _rebuild_packages(self):
+        child = self.pkg_card.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.pkg_card.remove(child)
+            child = nxt
+        rows = []
+        for name, p in sorted(self.spec["packages"].items()):
+            rows.append(Row("apps", "bl", name, f"{p['backend']}  ·  flags: {' '.join(p['flags']) or 'default'}",
+                            button("Remove", lambda n=name: self._remove(n), "dng")))
+        self.pkg_card.append(section("Packages in the spec", *rows) if rows else
+                             section("Packages in the spec", Row("info", "", "No packages yet", "Add one below")))
+
+    def _remove(self, name):
+        self.spec["packages"].pop(name, None)
+        self.dirty = True
+        self._rebuild_packages()
+
+    def _add(self):
+        name = self.new_name.get_text().strip()
+        if not name:
+            return
+        backend = LYON_BACKENDS[self.new_backend.get_selected()][1]
+        raw = {"lyon": self.spec["lyon"], "use": self.spec["use"], "services": self.spec["services"],
+               "packages": {**self.spec["packages"], name: {"backend": backend, "flags": self.new_flags.get_text().split()}}}
+        try:
+            self.spec = self.lspec.normalize(raw)
+        except self.lspec.SpecError as e:
+            self.msg.set_text("⚠ " + str(e))
+            return
+        self.dirty = True
+        self.new_name.set_text("")
+        self.new_flags.set_text("")
+        self.msg.set_text(f"Added {name}. Press Apply to install it.")
+        self._rebuild_packages()
+
+    # -- running lyon ----------------------------------------------------------
+    def _save_to_temp(self):
+        fd, path = tempfile.mkstemp(prefix="lyon-", suffix=".toml")
+        with os.fdopen(fd, "w") as f:
+            f.write(self.lspec.dump(self.spec))
+        os.chmod(path, 0o644)
+        return path
+
+    def _show(self, text):
+        child = self.out.get_first_child()
+        while child:
+            self.out.remove(child)
+            child = self.out.get_first_child()
+        self.out.append(logview(text, 220))
+
+    def _run(self, args, privileged, title):
+        self.msg.set_text(title + "…")
+
+        def work():
+            cmd = (["pkexec", LYON] if privileged else [LYON]) + args
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=7200)
+            return r.returncode, (r.stdout + r.stderr).strip()
+
+        def done(res):
+            rc, text = res if res else (1, "Could not run lyon.")
+            self.msg.set_text(("Done." if rc == 0 else "Finished with problems (see below).") if title != "Verifying" else
+                              ("In sync." if rc == 0 else "Drift found."))
+            self._show(text or "(no output)")
+        bg(work, done)
+
+    def _plan(self):
+        path = self._save_to_temp()
+        self._run(["--spec", path, "plan"], False, "Planning")
+
+    def _apply(self):
+        # the privileged helper reads the temp spec, installs it as /etc/lyon/lyon.toml, then switches
+        path = self._save_to_temp()
+        self._run(["--spec", "/etc/lyon/lyon.toml", "apply-spec", path], True, "Applying")
+
+    def _verify(self):
+        self._run(["verify"], False, "Verifying")
+
+    def _rollback(self, n):
+        self._run(["rollback", str(n)], True, "Rolling back")

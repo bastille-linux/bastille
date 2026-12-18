@@ -1,0 +1,5 @@
+/* Glass — a translucent, floating dock and slim bar. Restart the shell to apply. */
+.bar { background: rgba(11,11,11,0.55); border-bottom: none; min-height: 26px; }
+.dock { background: rgba(21,21,21,0.45); border: 1px solid rgba(255,255,255,0.20); border-radius: 26px; padding: 8px 14px; }
+.dockbtn { border-radius: 18px; }
+.dockbtn:hover { background: rgba(255,255,255,0.12); }

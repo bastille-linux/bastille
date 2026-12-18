@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# OpenRC service: bastille-selftest — only does anything when the kernel command line has `bastille.selftest`.
+description="Bastille OS boot-time self-test (CI and diagnostics)"
+
+depend() {
+    need localmount
+    after dbus elogind greetd
+}
+
+start() {
+    grep -q 'bastille.selftest' /proc/cmdline 2>/dev/null || return 0
+    ebegin "Starting Bastille self-test"
+    start-stop-daemon --start --background --exec /usr/local/sbin/bastille-selftest
+    eend $?
+}

@@ -1,13 +1,18 @@
 #!/bin/sh
 # bastille-launch-services — session integration daemons.
 
-case "${BASTILLE_WINDOW_MANAGER:-sway}" in
-    i3|windowmaker)
-        pgrep -x lxpolkit >/dev/null 2>&1 || lxpolkit &
-        wait
-        exit 0
-        ;;
-esac
+WM="${BASTILLE_WINDOW_MANAGER:-sway}"
+WMTYPE=$(python3 - "$WM" <<'PY' 2>/dev/null
+import json, sys
+print(json.load(open("/usr/share/bastille/wm/registry.json")).get(sys.argv[1], {}).get("type", "wayland"))
+PY
+)
+case "$WM" in i3|windowmaker) WMTYPE=x11 ;; esac
+if [ "$WMTYPE" = x11 ]; then
+    pgrep -x lxpolkit >/dev/null 2>&1 || lxpolkit &
+    wait
+    exit 0
+fi
 
 # ── Per-login fix-ups for configs copied from an older image ────────────────────
 # Older installs have a sway config without the include for Bastille's own fragments (so Settings
@@ -19,7 +24,12 @@ fi
 mkdir -p "$HOME/.config/bastille"
 wall=$(sed -n 's/^output \* bg "\(.*\)" fill$/\1/p' "$HOME/.config/bastille/appearance.sway" 2>/dev/null | tail -n 1)
 [ -n "$wall" ] && [ -f "$wall" ] || wall=/usr/share/backgrounds/bastille/default.jpg
-swaymsg output '*' bg "$wall" fill >/dev/null 2>&1 || true
+case "$WM" in
+    sway) swaymsg output '*' bg "$wall" fill >/dev/null 2>&1 || true ;;
+    *)    # every other Wayland compositor: a plain wallpaper client
+          pkill -x swaybg >/dev/null 2>&1
+          command -v swaybg >/dev/null 2>&1 && swaybg -i "$wall" -m fill >/dev/null 2>&1 & ;;
+esac
 
 # clipboard history for the launcher (notifications are served by bastille-shell)
 pgrep -f 'wl-paste.*cliphist' >/dev/null 2>&1 || {

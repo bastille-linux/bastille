@@ -26,6 +26,7 @@ for _p in ("/usr/local/lib/bastille-shell",
         sys.path.insert(0, _p)
 import appstyle  # noqa: E402
 import icons     # noqa: E402
+import appflags  # noqa: E402  install flags (sandbox permissions)
 
 APP_ID = "org.bastilleos.Store"
 FLATPAK = "/usr/local/bin/flatpak" if os.path.exists("/usr/local/bin/flatpak") else (shutil.which("flatpak") or "flatpak")
@@ -389,7 +390,7 @@ class GetButton(Gtk.Button):
         if self.app_id in self.store.installed:
             self.store.open_app(self.app_id)
         else:
-            self.store.install(self.app_id)
+            self.store.install_with_options(self.app_id)
 
 
 class Store(Adw.ApplicationWindow):
@@ -1038,10 +1039,54 @@ class Store(Adw.ApplicationWindow):
             self.check_updates()
         return False
 
-    def install(self, app_id):
-        self.run_op(app_id, "install", [
-            ["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB],
-            ["install", "--user", "--app", "-y", "--noninteractive", "flathub", app_id]])
+    def install(self, app_id, chosen=None):
+        cmds = [["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB],
+                ["install", "--user", "--app", "-y", "--noninteractive", "flathub", app_id]]
+        if chosen is not None:
+            # the flags the person chose become sandbox permissions, applied right after the install
+            args = appflags.overrides(app_id, chosen)
+            if args:
+                cmds.append(["override", "--user", *args, app_id])
+            try:
+                appflags.save(app_id, chosen)
+            except (OSError, ValueError):
+                pass
+        self.run_op(app_id, "install", cmds)
+
+    def install_with_options(self, app_id):
+        """Install options (USE-flag style): what the app may do, chosen before it is installed."""
+        meta = self.app_meta(app_id)
+        name = meta[1] if meta else app_id
+        flags = appflags.flags_for(app_id)
+        chosen = appflags.remembered(app_id)
+        dlg = Adw.MessageDialog.new(self)
+        dlg.set_heading(f"Install {name}")
+        dlg.set_body("Choose what this app may do. The defaults suit most people, and you can change them later.")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.set_margin_top(6)
+        for f in flags:
+            row = Gtk.Box(spacing=12)
+            row.set_margin_top(6)
+            row.set_margin_bottom(6)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            title = Gtk.Label(label=f["id"], xalign=0)
+            title.add_css_class("heading")
+            desc = Gtk.Label(label=f["desc"], xalign=0, wrap=True)
+            desc.add_css_class("dim-label")
+            col.append(title)
+            col.append(desc)
+            sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(chosen.get(f["id"], f["default"])))
+            sw.connect("notify::active", lambda s, _p, fid=f["id"]: chosen.__setitem__(fid, s.get_active()))
+            row.append(col)
+            row.append(sw)
+            box.append(row)
+        dlg.set_extra_child(box)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("install", "Install")
+        dlg.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("install")
+        dlg.connect("response", lambda d, r: self.install(app_id, dict(chosen)) if r == "install" else None)
+        dlg.present()
 
     def remove(self, app_id):
         self.run_op(app_id, "remove", [["uninstall", "-y", "--noninteractive", app_id]])

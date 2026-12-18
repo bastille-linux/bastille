@@ -1,35 +1,42 @@
-# Bastille OS — swaylock config
+# Bastille OS — swaylock, styled to match the login screen
 color=000000ff
 image=/usr/share/backgrounds/bastille/default.jpg
 scaling=fill
-inside-color=161b22ff
-ring-color=1c4a8aff
-ring-ver-color=4f8fd4ff
-ring-wrong-color=f85149ff
-key-hl-color=4f8fd4ff
-bs-hl-color=f85149ff
-text-color=c9d1d9ff
-text-ver-color=c9d1d9ff
-text-wrong-color=f85149ff
-text-clear-color=c9d1d9ff
-line-color=1f3a5fff
+
+# the ring: dark glass, blue when typing, red when wrong
+inside-color=151515e6
+inside-ver-color=151515e6
+inside-wrong-color=2a1212e6
+inside-clear-color=151515e6
+ring-color=ffffff22
+ring-ver-color=2a78d6ff
+ring-wrong-color=f47070ff
+ring-clear-color=898781ff
+line-color=00000000
+line-ver-color=00000000
+line-wrong-color=00000000
+line-clear-color=00000000
 separator-color=00000000
-inside-ver-color=1c4a8aff
-inside-wrong-color=3a1a1aff
-inside-clear-color=161b22ff
+key-hl-color=2a78d6ff
+bs-hl-color=f47070ff
+text-color=f0efecff
+text-ver-color=f0efecff
+text-wrong-color=f47070ff
+text-clear-color=f0efecff
+layout-text-color=c3c2b7ff
+layout-bg-color=00000000
+layout-border-color=00000000
 
-font=Noto Sans Mono
-font-size=16
+font=Inter
+font-size=15
 
-indicator-radius=80
-indicator-thickness=8
+indicator-radius=84
+indicator-thickness=5
 indicator-idle-visible
 
 show-keyboard-layout
 show-failed-attempts
 
-# Show clock on lock screen
 clock
 timestr=%H:%M
-datestr=%A, %d %B %Y
-
+datestr=%A, %d %B

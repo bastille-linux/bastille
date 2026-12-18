@@ -18,6 +18,8 @@ chmod +x /etc/init.d/bastille-tlsdate            || true
 chmod +x /etc/init.d/bastille-tor               || true
 chmod +x /etc/init.d/wg-quick.wg0           || true
 chmod +x /etc/init.d/networkmanager             || true
+chmod +x /etc/init.d/bastille-selftest          || true
+chmod +x /usr/local/sbin/bastille-selftest     || true
 chmod +x /etc/init.d/nftables                   || true
 chmod +x /usr/local/sbin/bastille-bfu-poweroff || true
 
@@ -38,6 +40,7 @@ rc-update add seatd               boot    || true
 rc-update add dbus                default || true
 rc-update add elogind             default || true
 rc-update add bastille-apps-pending default || true
+rc-update add bastille-selftest default || true
 rc-update add greetd              default || true
 rc-update add bastille-tlsdate         default || true
 rc-update add bastille-ramwipe    shutdown || true

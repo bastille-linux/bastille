@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Bastille OS — herbstluftwm
+hc() { herbstclient "$@"; }
+hc emit_hook reload
+hc keyunbind --all
+Mod=Mod4
+hc keybind $Mod-Return spawn bastille-open-terminal
+hc keybind $Mod-space spawn bastille-shell --launcher search
+hc keybind $Mod-c spawn bastille-shell --control
+hc keybind $Mod-comma spawn bastille-settings
+hc keybind $Mod-Escape spawn /usr/local/sbin/bastille-lock
+hc keybind $Mod-q close
+hc keybind $Mod-f fullscreen toggle
+hc keybind $Mod-h focus left
+hc keybind $Mod-j focus down
+hc keybind $Mod-k focus up
+hc keybind $Mod-l focus right
+hc set frame_gap 8
+hc set window_gap 6
+hc set frame_border_active_color '#4f8fd4'
+hc set window_border_active_color '#4f8fd4'
+hc set window_border_normal_color '#1f3a5f'

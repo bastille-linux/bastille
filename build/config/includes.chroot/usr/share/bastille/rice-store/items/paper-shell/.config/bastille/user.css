@@ -1,0 +1,8 @@
+/* Paper — a light menu bar and dock. Restart the shell to apply. */
+.bar { background: rgba(244,244,242,0.92); border-bottom: 1px solid rgba(0,0,0,0.10); }
+.bar label { color: #1c1c1e; }
+.bar .app { color: #000000; }
+.barbtn:hover, .barbtn.active { background: rgba(0,0,0,0.08); }
+.dock { background: rgba(244,244,242,0.80); border: 1px solid rgba(0,0,0,0.12); }
+.dockbtn:hover { background: rgba(0,0,0,0.08); }
+.dot { background: #1c1c1e; }

@@ -38,4 +38,12 @@ EOF
 # never fire a wipe, and polkit dialogs would show an extra "PIN:" prompt. It is only
 # in the sign-in (greetd) and lock-screen (swaylock) stacks above.
 
+# Apply Bastille's sign-in / lockout policy (Settings → Sign-in & Lockout) on top of the stacks
+# above. If anything about it fails the stock stacks written above stay in place.
+if [ -x /usr/local/sbin/bastille-authpolicy ]; then
+    mkdir -p /etc/bastille
+    [ -f /etc/bastille/auth-policy.json ] || echo '{}' | /usr/local/sbin/bastille-authpolicy set - || true
+    /usr/local/sbin/bastille-authpolicy apply || echo "authpolicy apply failed; stock PAM kept"
+fi
+
 echo "PAM duress config installed."

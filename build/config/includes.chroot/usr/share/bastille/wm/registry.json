@@ -1,0 +1,224 @@
+{
+  "_comment": "Single source of truth for the window managers Bastille can run. Read by bastille-session, bastille-x11-session, Settings (Rices) and the tests. 'builtin' ones keep their hand-written session branches.",
+  "sway": {
+    "label": "Sway",
+    "type": "wayland",
+    "binary": "sway",
+    "config": ".config/sway/config",
+    "builtin": true,
+    "reload": [
+      "swaymsg",
+      "reload"
+    ],
+    "quit": [
+      "swaymsg",
+      "exit"
+    ]
+  },
+  "hyprland": {
+    "label": "Hyprland",
+    "type": "wayland",
+    "binary": "Hyprland",
+    "config": ".config/hypr/hyprland.lua",
+    "builtin": true,
+    "reload": [
+      "hyprctl",
+      "reload"
+    ],
+    "quit": [
+      "hyprctl",
+      "dispatch",
+      "exit"
+    ]
+  },
+  "labwc": {
+    "label": "labwc",
+    "type": "wayland",
+    "binary": "labwc",
+    "config": ".config/labwc/rc.xml",
+    "exec": "labwc -s /usr/local/bin/bastille-wayland-start",
+    "desktop": "labwc",
+    "check": "xml",
+    "reload": [
+      "labwc",
+      "--reconfigure"
+    ],
+    "quit": [
+      "labwc",
+      "--exit"
+    ]
+  },
+  "wayfire": {
+    "label": "Wayfire",
+    "type": "wayland",
+    "binary": "wayfire",
+    "config": ".config/wayfire.ini",
+    "exec": "wayfire",
+    "desktop": "Wayfire",
+    "check": "ini",
+    "reload": null,
+    "quit": [
+      "pkill",
+      "-TERM",
+      "-x",
+      "wayfire"
+    ]
+  },
+  "i3": {
+    "label": "i3",
+    "type": "x11",
+    "binary": "i3",
+    "config": ".config/i3/config",
+    "builtin": true,
+    "reload": [
+      "i3-msg",
+      "reload"
+    ],
+    "quit": [
+      "i3-msg",
+      "exit"
+    ]
+  },
+  "windowmaker": {
+    "label": "Window Maker",
+    "type": "x11",
+    "binary": "wmaker",
+    "config": "GNUstep/Defaults/WindowMaker",
+    "builtin": true,
+    "reload": [
+      "wmaker",
+      "--replace"
+    ],
+    "quit": [
+      "pkill",
+      "-TERM",
+      "-x",
+      "wmaker"
+    ]
+  },
+  "openbox": {
+    "label": "Openbox",
+    "type": "x11",
+    "binary": "openbox",
+    "config": ".config/openbox/rc.xml",
+    "exec": "openbox-session",
+    "desktop": "openbox",
+    "check": "xml",
+    "reload": [
+      "openbox",
+      "--reconfigure"
+    ],
+    "quit": [
+      "openbox",
+      "--exit"
+    ]
+  },
+  "bspwm": {
+    "label": "bspwm",
+    "type": "x11",
+    "binary": "bspwm",
+    "config": ".config/bspwm/bspwmrc",
+    "exec": "bspwm",
+    "desktop": "bspwm",
+    "check": "sh",
+    "reload": [
+      "bspc",
+      "wm",
+      "-r"
+    ],
+    "quit": [
+      "bspc",
+      "quit"
+    ]
+  },
+  "awesome": {
+    "label": "awesome",
+    "type": "x11",
+    "binary": "awesome",
+    "config": ".config/awesome/rc.lua",
+    "exec": "awesome",
+    "desktop": "awesome",
+    "check": "awesome",
+    "reload": [
+      "pkill",
+      "-HUP",
+      "-x",
+      "awesome"
+    ],
+    "quit": [
+      "pkill",
+      "-TERM",
+      "-x",
+      "awesome"
+    ]
+  },
+  "herbstluftwm": {
+    "label": "herbstluftwm",
+    "type": "x11",
+    "binary": "herbstluftwm",
+    "config": ".config/herbstluftwm/autostart",
+    "exec": "herbstluftwm --locked",
+    "desktop": "herbstluftwm",
+    "check": "sh",
+    "reload": [
+      "herbstclient",
+      "reload"
+    ],
+    "quit": [
+      "herbstclient",
+      "quit"
+    ]
+  },
+  "icewm": {
+    "label": "IceWM",
+    "type": "x11",
+    "binary": "icewm",
+    "config": ".icewm/preferences",
+    "exec": "icewm-session",
+    "desktop": "icewm",
+    "check": "none",
+    "reload": [
+      "icewm",
+      "--restart"
+    ],
+    "quit": [
+      "pkill",
+      "-TERM",
+      "-x",
+      "icewm"
+    ]
+  },
+  "fluxbox": {
+    "label": "Fluxbox",
+    "type": "x11",
+    "binary": "fluxbox",
+    "config": ".fluxbox/init",
+    "exec": "fluxbox",
+    "desktop": "fluxbox",
+    "check": "none",
+    "reload": [
+      "fluxbox-remote",
+      "reconfigure"
+    ],
+    "quit": [
+      "fluxbox-remote",
+      "exit"
+    ]
+  },
+  "spectrwm": {
+    "label": "spectrwm",
+    "type": "x11",
+    "binary": "spectrwm",
+    "config": ".spectrwm.conf",
+    "exec": "spectrwm",
+    "desktop": "spectrwm",
+    "check": "none",
+    "reload": null,
+    "quit": [
+      "pkill",
+      "-TERM",
+      "-x",
+      "spectrwm"
+    ]
+  }
+}

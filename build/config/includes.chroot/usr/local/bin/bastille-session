@@ -45,7 +45,11 @@ try:
         raise ValueError("bad profile id")
     manifest = json.load(open(os.path.join(root, "rices", rice_id, "manifest.json")))
     wm = manifest.get("window_manager", "sway")
-    print(wm if wm in ("sway", "i3", "hyprland", "windowmaker") else "sway")
+    try:
+        known = {k for k in json.load(open("/usr/share/bastille/wm/registry.json")) if not k.startswith("_")}
+    except Exception:
+        known = {"sway", "i3", "hyprland", "windowmaker"}
+    print(wm if wm in known else "sway")
 except Exception:
     print("sway")
 PY
@@ -74,6 +78,31 @@ case "$wm" in
             >"$HOME/.local/state/x11-session.log" 2>&1
         rc=$?
         ;;
+    *)
+        # Any other window manager from /usr/share/bastille/wm/registry.json
+        info=$(python3 - "$wm" <<'PY'
+import json, sys
+e = json.load(open("/usr/share/bastille/wm/registry.json")).get(sys.argv[1], {})
+print(e.get("type", ""), e.get("desktop", sys.argv[1]), e.get("exec", ""), sep="|")
+PY
+)
+        wtype=${info%%|*}; rest=${info#*|}; desk=${rest%%|*}; wexec=${rest#*|}
+        if [ -z "$wexec" ] || ! command -v "${wexec%% *}" >/dev/null 2>&1; then
+            echo "bastille-session: $wm is not installed or not launchable"
+            rc=127
+        elif [ "$wtype" = wayland ]; then
+            export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP="$desk" XDG_SESSION_DESKTOP="$desk"
+            export WLR_RENDERER="${WLR_RENDERER:-pixman}" WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"
+            export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
+            dbus-run-session -- $wexec >"$HOME/.local/state/$wm.log" 2>&1
+            rc=$?
+        else
+            export XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP="$desk" XDG_SESSION_DESKTOP="$desk"
+            dbus-run-session -- startx /usr/local/bin/bastille-x11-session -- :0 vt7 -keeptty \
+                >"$HOME/.local/state/x11-session.log" 2>&1
+            rc=$?
+        fi
+        ;;
 esac
 
 echo "bastille-session: $wm exited with status $rc"
@@ -81,6 +110,7 @@ case "$wm" in
     sway) tail -n 40 "$HOME/.local/state/sway.log" 2>/dev/null ;;
     hyprland) tail -n 40 "$HOME/.local/state/hyprland.log" 2>/dev/null ;;
     i3|windowmaker) tail -n 40 "$HOME/.local/state/x11-session.log" 2>/dev/null ;;
+    *) tail -n 40 "$HOME/.local/state/$wm.log" "$HOME/.local/state/x11-session.log" 2>/dev/null ;;
 esac
 if [ "$rc" -ne 0 ] && [ "$wm" != sway ]; then
     echo "bastille-session: falling back to Sway for this login"

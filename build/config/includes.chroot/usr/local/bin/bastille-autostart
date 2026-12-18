@@ -7,6 +7,11 @@
 #                        set up by the installer
 #
 # Detected by what is mounted, not by a flag, so a stale file cannot change it.
+# Boot self-test (CI / diagnostics): leave the desktop visible instead of covering it with the installer;
+# the self-test starts the installer itself, briefly, to prove it runs.
+if grep -q 'bastille.selftest' /proc/cmdline 2>/dev/null; then
+    exit 0
+fi
 if [ -d /run/live/medium ] || grep -q 'boot=live' /proc/cmdline 2>/dev/null; then
     exec bastille-install
 fi

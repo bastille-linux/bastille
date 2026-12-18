@@ -367,6 +367,16 @@ class Installer:
         for a in c.get("apps", []):
             if a not in APP_DEPS or a in REQUIRED_APPS:
                 raise InstallError(f"unknown app: {a!r}")
+        lyon = c.get("lyon", {"enabled": False})
+        if not isinstance(lyon, dict):
+            raise InstallError("invalid Lyon setup")
+        if lyon.get("enabled"):
+            sys.path.insert(0, "/usr/local/lib")
+            try:
+                from lyon import spec as lyon_spec
+                lyon_spec.parse(self.lyon_spec_text(lyon))
+            except Exception as e:  # noqa: BLE001
+                raise InstallError(f"invalid Lyon setup: {e}")
         for t, pin in c.get("pins", {}).items():
             if t not in PIN_TYPES:
                 raise InstallError(f"unknown PIN type: {t!r}")
@@ -774,8 +784,31 @@ class Installer:
                        input=p["passphrase"] + "\n", check=False)
             log("PGP key generated" if r.returncode == 0 else "PGP key generation failed")
 
+    @staticmethod
+    def lyon_spec_text(lyon):
+        """The starter /etc/lyon/lyon.toml for a Lyon setup. Values are validated by lyon.spec before use."""
+        flags = [f for f in str(lyon.get("flags", "")).split() if f]
+        backend = lyon.get("backend", "binary")
+        quoted = ", ".join('"%s"' % f for f in flags)
+        return f'[lyon]\nbackend = "{backend}"\n\n[use]\nflags = [{quoted}]\n'
+
+    def lyon_setup(self):
+        """Write the Lyon spec; packages are installed at the first start, when a network exists."""
+        lyon = self.cfg.get("lyon", {})
+        if not lyon.get("enabled"):
+            return
+        t = TARGET
+        os.makedirs(f"{t}/etc/lyon", exist_ok=True)
+        with open(f"{t}/etc/lyon/lyon.toml", "w") as f:
+            f.write(self.lyon_spec_text(lyon))
+        os.makedirs(f"{t}/var/lib/lyon", exist_ok=True)
+        with open(f"{t}/var/lib/lyon/first-switch-pending", "w") as f:
+            f.write("The installer wrote /etc/lyon/lyon.toml. Run `pkexec lyon switch` or press Apply in Settings → Lyon.\n")
+        log("Lyon: spec written (backend %s)" % lyon.get("backend"))
+
     def personalise(self):
         """Security level, profiles, online-account intents and PINs."""
+        self.lyon_setup()
         import json as _json
         c, t = self.cfg, TARGET
         level = c.get("level", "high")

@@ -1,0 +1,19 @@
+# Bastille OS — hotkeys for bspwm
+super + Return
+	bastille-open-terminal
+super + space
+	bastille-shell --launcher search
+super + c
+	bastille-shell --control
+super + comma
+	bastille-settings
+super + Escape
+	/usr/local/sbin/bastille-lock
+super + q
+	bspc node -c
+super + f
+	bspc node -t "~fullscreen"
+super + {h,j,k,l}
+	bspc node -f {west,south,north,east}
+super + ctrl + {1-5}
+	bspc desktop -f ^{1-5}

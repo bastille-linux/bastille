@@ -1,0 +1,6 @@
+# Bastille OS — IceWM keys
+key "Super+Return" bastille-open-terminal
+key "Super+space" bastille-shell --launcher search
+key "Super+c" bastille-shell --control
+key "Super+comma" bastille-settings
+key "Super+Escape" /usr/local/sbin/bastille-lock

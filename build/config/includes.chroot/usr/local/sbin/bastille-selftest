@@ -1,0 +1,38 @@
+#!/bin/sh
+# bastille-selftest — boot-time self-test, only when the kernel command line contains `bastille.selftest`.
+# Runs as root from OpenRC, waits for the desktop session, runs the checks as the desktop user and prints
+# `BASTILLE-SELFTEST:` lines to the console (and /var/log/bastille-selftest.log) for CI or a human to read.
+grep -q 'bastille.selftest' /proc/cmdline 2>/dev/null || exit 0
+LOG=/var/log/bastille-selftest.log
+say() { echo "BASTILLE-SELFTEST: $*" | tee -a "$LOG" > /dev/console 2>/dev/null; }
+
+user=$(awk -F: '$3>=1000 && $3<60000 && $1!="nobody" {print $1; exit}' /etc/passwd)
+uid=$(id -u "$user" 2>/dev/null)
+[ -n "$uid" ] || { say "FAIL no desktop user"; say "DONE 0/1"; exit 1; }
+rd=/run/user/$uid
+
+say "START waiting for the desktop session of $user"
+i=0
+while [ "$i" -lt 240 ]; do
+    pgrep -u "$uid" -f bastille-shell >/dev/null 2>&1 && ls "$rd"/wayland-* >/dev/null 2>&1 && break
+    i=$((i + 1)); sleep 1
+done
+if ! pgrep -u "$uid" -f bastille-shell >/dev/null 2>&1; then
+    say "session.came-up: FAIL no desktop after 240s"
+    say "DONE 0/1"
+    [ -f /run/bastille-selftest-poweroff ] || exit 1
+fi
+sleep 8                                   # let the dock and wallpaper settle
+
+wl=$(ls "$rd" 2>/dev/null | grep '^wayland-[0-9]*$' | head -n 1)
+sock=$(ls "$rd"/sway-ipc.* 2>/dev/null | head -n 1)
+wm=$(su -s /bin/sh "$user" -c 'cat ~/.config/bastille/active-rice.json 2>/dev/null' | sed -n 's/.*"window_manager": *"\([a-z0-9]*\)".*/\1/p')
+say "session.came-up: PASS wayland=$wl"
+
+su -s /bin/sh "$user" -c "env XDG_RUNTIME_DIR=$rd WAYLAND_DISPLAY=$wl SWAYSOCK=$sock BASTILLE_WINDOW_MANAGER=${wm:-sway} \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=$rd/bus python3 /usr/local/lib/bastille-shell/selftest.py" 2>>"$LOG" \
+    | while IFS= read -r line; do echo "$line" | tee -a "$LOG" > /dev/console; done
+say "FINISHED"
+# CI asks for the guest to stop itself when the run is over
+grep -q 'bastille.selftest=poweroff' /proc/cmdline 2>/dev/null && { sync; /sbin/poweroff; }
+exit 0

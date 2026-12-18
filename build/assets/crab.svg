@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200">
+  <defs>
+    <g id="side" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+      <!-- arm -->
+      <path d="M690 600 L 590 500"/>
+      <!-- claw -->
+      <path d="M590 500 C 500 500 440 420 465 330 C 485 255 570 225 625 262 L 585 335 L 650 380 C 650 450 640 500 590 500 Z" fill="#000"/>
+      <!-- legs -->
+      <path d="M700 730 L 590 780 L 545 900"/>
+      <path d="M735 785 L 640 850 L 615 965"/>
+      <path d="M790 825 L 715 910 L 705 1010"/>
+    </g>
+  </defs>
+  <rect width="1920" height="1200" fill="#000"/>
+  <use href="#side"/>
+  <use href="#side" transform="translate(1920 0) scale(-1 1)"/>
+  <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- eye stalks and eyes -->
+    <path d="M905 470 L 905 405"/><path d="M1015 470 L 1015 405"/>
+    <circle cx="905" cy="378" r="28" fill="#000"/><circle cx="1015" cy="378" r="28" fill="#000"/>
+    <!-- body -->
+    <ellipse cx="960" cy="640" rx="300" ry="190" fill="#000"/>
+    <!-- mouth -->
+    <path d="M900 700 Q 960 670 1020 700"/>
+  </g>
+</svg>

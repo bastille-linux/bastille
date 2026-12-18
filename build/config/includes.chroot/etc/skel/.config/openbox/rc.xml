@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bastille OS — Openbox. Anything not set here uses Openbox's own defaults. -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <theme><name>Clearlooks</name><font place="ActiveWindow"><name>Inter</name><size>10</size></font></theme>
+  <keyboard>
+    <keybind key="W-Return"><action name="Execute"><command>bastille-open-terminal</command></action></keybind>
+    <keybind key="W-space"><action name="Execute"><command>bastille-shell --launcher search</command></action></keybind>
+    <keybind key="W-c"><action name="Execute"><command>bastille-shell --control</command></action></keybind>
+    <keybind key="W-comma"><action name="Execute"><command>bastille-settings</command></action></keybind>
+    <keybind key="W-Escape"><action name="Execute"><command>/usr/local/sbin/bastille-lock</command></action></keybind>
+    <keybind key="W-q"><action name="Close"/></keybind>
+    <keybind key="W-f"><action name="ToggleFullscreen"/></keybind>
+  </keyboard>
+</openbox_config>

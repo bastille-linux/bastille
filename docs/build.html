@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Build &amp; CI — Bastille</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -298,6 +303,8 @@ footer {
   *, *::before, *::after { transition: none !important; }
 }
 </style>
+</head>
+<body>
 
 <nav>
   <div class="nav-inner">
@@ -319,11 +326,13 @@ footer {
       Bastille
     </a>
     <ul class="nav-links">
+      <li><a href="documentation.html">Docs</a></li>
+      <li><a href="whats-new.html">What's New</a></li>
       <li><a href="features.html">Features</a></li>
       <li><a href="threat-model.html">Threat model</a></li>
       <li><a href="build.html" class="active">Build</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille" target="_blank" rel="noopener">Source</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener" class="nav-cta">GitHub →</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille" target="_blank" rel="noopener">Source</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/releases" target="_blank" rel="noopener" class="nav-cta">GitHub →</a></li>
     </ul>
   </div>
 </nav>
@@ -333,8 +342,8 @@ footer {
     <p class="page-eyebrow">Bastille / Build &amp; CI</p>
     <h1 class="page-title">Build locally<br>or in the cloud.</h1>
     <p class="page-sub">
-      Reproducible builds via Docker + live-build. GitHub Actions pipelines for both
-      x86_64 and ARM64, producing hybrid ISO artifacts on every push.
+      Build scripts use Docker and live-build locally. GitHub Actions builds amd64
+      and arm64 images when changes are pushed to main.
     </p>
   </div>
 </section>
@@ -345,9 +354,9 @@ footer {
     <h2 class="section-title">Build from source with Docker.</h2>
     <div class="section-body">
       <p>
-        The build runs entirely in a Debian container — no host-side dependencies beyond
-        Docker. The <code>Dockerfile.build</code> at the repo root sets up live-build and
-        all required packages. Output is a hybrid ISO at <code>build/live-image-*.iso</code>.
+        Use the architecture-specific script from the repository root. Docker with
+        privileged-container support is required. The scripts place the ISO in
+        <code>build/</code> and print its SHA-256 checksum.
       </p>
     </div>
 
@@ -356,31 +365,26 @@ footer {
         <span class="step-num">01</span>
         <div class="step-content">
           <p class="step-title">Clone the repository</p>
-          <pre><code>git clone https://github.com/ker0s3ner/bastille.git
+          <pre><code>git clone https://github.com/bastille-linux/bastille.git
 cd bastille</code></pre>
         </div>
       </div>
       <div class="step">
         <span class="step-num">02</span>
         <div class="step-content">
-          <p class="step-title">Build the Docker image</p>
-          <pre><code>docker build -f Dockerfile.build -t bastille-builder .</code></pre>
+          <p class="step-title">Run the build</p>
+          <pre><code># amd64
+bash build-amd64-local.sh
+
+# arm64 (Apple Silicon or ARM host)
+bash build-arm64-local.sh</code></pre>
         </div>
       </div>
       <div class="step">
         <span class="step-num">03</span>
         <div class="step-content">
-          <p class="step-title">Run the build</p>
-          <div class="step-body">Pass the target architecture via <code>ARCH</code>. The build writes the ISO to <code>./build/</code> on the host.</div>
-          <pre><code># x86_64
-docker run --rm --privileged \
-  -v "$(pwd)/build:/build" \
-  bastille-builder amd64
-
-# ARM64
-docker run --rm --privileged \
-  -v "$(pwd)/build:/build" \
-  bastille-builder arm64</code></pre>
+          <p class="step-title">Check the output</p>
+          <div class="step-body">The ISO is saved under <code>build/</code>; the script prints its SHA-256 checksum. The arm64 script is intended for Apple Silicon or an ARM host.</div>
         </div>
       </div>
       <div class="step">
@@ -445,10 +449,9 @@ sync</code></pre>
         <code>includes.chroot/</code>.
       </p>
       <p>
-        The root filesystem is packed into a <strong>squashfs</strong> image
-        (<code>-comp xz -b 1M</code>) and embedded in the ISO alongside the kernel and
-        initrd. On ARM64, live-boot mounts the squashfs over a tmpfs — the system runs
-        entirely in RAM and touches the boot device only for the initial read.
+        The root filesystem is packed into a <strong>squashfs</strong> image and embedded
+        in the ISO with the kernel and initrd. The live session is designed to run from
+        RAM; installed systems use an encrypted root filesystem.
       </p>
       <p>
         The boot chain on ARM64 is EFI-only: <code>grub-efi-arm64</code> loads
@@ -458,9 +461,7 @@ sync</code></pre>
         <strong>bastille</strong> with user <strong>user</strong>.
       </p>
       <p>
-        Init is <strong>OpenRC</strong> with <strong>sysvinit-core</strong> as PID 1.
-        <strong>elogind</strong> replaces systemd-logind for session management under GNOME.
-        The greeter is <strong>greetd</strong> with a custom configuration.
+        Init uses <strong>OpenRC</strong>, and the desktop is <strong>Sway</strong>.
       </p>
     </div>
   </div>
@@ -470,9 +471,11 @@ sync</code></pre>
   <div class="footer-inner">
     <span class="footer-name">Bastille</span>
     <ul class="footer-links">
-      <li><a href="https://github.com/ker0s3ner/bastille" target="_blank" rel="noopener">GitHub</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/releases" target="_blank" rel="noopener">Releases</a></li>
-      <li><a href="https://github.com/ker0s3ner/bastille/issues" target="_blank" rel="noopener">Issues</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/releases" target="_blank" rel="noopener">Releases</a></li>
+      <li><a href="https://github.com/bastille-linux/bastille/issues" target="_blank" rel="noopener">Issues</a></li>
     </ul>
   </div>
 </footer>
+</body>
+</html>

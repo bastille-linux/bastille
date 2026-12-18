@@ -1,0 +1,7 @@
+#!/bin/sh
+# Startup command for wlroots compositors that have no autostart file of their own (labwc -s).
+# Sway/Hyprland start the shell from their own configs; this does the same for the others.
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+bastille-launch-services >/dev/null 2>&1 &
+bastille-autostart >/dev/null 2>&1 &
+exec bastille-shell

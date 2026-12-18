@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How to update Bastille OS on a live USB or installed system.">
+  <title>Update Bastille — Bastille OS Docs</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Main navigation">
+    <a class="brand" href="index.html">Bastille</a>
+    <div class="site-links">
+      <a href="documentation.html">Docs</a><a href="whats-new.html">What's New</a>
+      <a href="features.html">Features</a><a href="threat-model.html">Threat model</a>
+      <a class="download" href="https://github.com/bastille-linux/bastille/releases">Download</a>
+    </div>
+  </nav>
+  <main class="page">
+    <header class="page-hero">
+      <p class="eyebrow">Bastille / Maintenance</p>
+      <h1>Update Bastille</h1>
+      <p class="lede">Use Software Update from the desktop menu, or run the updater through Polkit authorization:</p>
+      <pre><code>pkexec /usr/local/sbin/bastille-update apply</code></pre>
+    </header>
+    <article class="content">
+      <h2>Live USB</h2>
+      <ol>
+        <li>Keep the Bastille USB connected and make sure the session has network access.</li>
+        <li>Run Software Update or the command above. The updater downloads the current image and verifies its SHA-256 checksum before replacing the USB image.</li>
+        <li>Reboot when the update finishes. The new image is used on the next boot.</li>
+      </ol>
+      <p>The previous image is kept for rollback. If the new image does not work, boot the current live session and run this before rebooting:</p>
+      <pre><code>pkexec /usr/local/sbin/bastille-update rollback</code></pre>
+      <div class="callout">The rollback command restores the previous live USB image. It does not roll back package updates on an installed system.</div>
+
+      <h2>Installed system</h2>
+      <p>The updater verifies Bastille's system files, creates a local recovery point, then refreshes signed Debian package indexes and upgrades packages. Keep the computer connected to power and a working network while it runs. Log out or reboot after completion if the updater asks you to.</p>
+      <p>If an installed-system update causes a configuration problem, recovery points can be listed and restored from a rescue shell. See <a href="recovery.html">Backups and recovery</a>.</p>
+
+      <h2>Check status</h2>
+      <pre><code>bastille-update check
+bastille-update --version</code></pre>
+      <p>The desktop launcher uses Polkit to request administrator authorization. Running <code>sudo bastille-update apply</code> does not follow that desktop authorization path.</p>
+      <p>For release notes, see <a href="whats-new.html">What's New</a>.</p>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Bastille OS</span><span><a href="documentation.html">All documentation</a><a href="https://github.com/bastille-linux/bastille/releases">Releases</a></span></footer>
+</body>
+</html>

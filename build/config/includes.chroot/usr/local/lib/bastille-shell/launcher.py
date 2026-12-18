@@ -29,7 +29,7 @@ def kind_for(info):
 
 
 def app_icon(info, size=34):
-    k = kind_for(info)
+    k = kind_for(info) or icons.system_kind(system.desktop_base(info))
     if k:
         return icons.tile(k, size)
     gi_ = info.get_icon()
@@ -38,6 +38,9 @@ def app_icon(info, size=34):
         theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
         names = gi_.get_names() if isinstance(gi_, Gio.ThemedIcon) else None
         if names is None or any(theme.has_icon(n) for n in names):
+            nice = icons.fitted(gi_, size)
+            if nice is not None:
+                return nice
             img = Gtk.Image.new_from_gicon(gi_)
             return icons.squircle(img, size)
     # Flatpak may export a desktop entry before GTK has refreshed its icon
