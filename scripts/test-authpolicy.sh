@@ -79,7 +79,7 @@ python3 -I "$CLI" --root "$TMP/root" apply
 grep -q 'bastille-authfail' "$TMP/root/etc/pam.d/greetd"
 grep -q 'deny = 4' "$TMP/root/etc/security/faillock.conf"
 grep -q 'timestamp_timeout=0' "$TMP/root/etc/sudoers.d/bastille-auth"
-[ "$(stat -f %Lp "$TMP/root/etc/sudoers.d/bastille-auth" 2>/dev/null || stat -c %a "$TMP/root/etc/sudoers.d/bastille-auth")" = 440 ]
+[ "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$TMP/root/etc/sudoers.d/bastille-auth")" = 440 ]
 
 python3 -I "$CLI" --root "$TMP/root" disable
 ! grep -q faillock "$TMP/root/etc/pam.d/greetd"

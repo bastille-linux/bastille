@@ -88,10 +88,10 @@ fi
 echo "Checking OpenRC service graph"
 grep -q 'command="/usr/sbin/NetworkManager"' "$ROOT/build/config/includes.chroot/etc/init.d/networkmanager" || fail "NetworkManager OpenRC wrapper missing"
 grep -q 'need nftables' "$ROOT/build/config/hooks/live/0090-bastille-new-features.hook.chroot" || fail "network guard does not require nftables"
-if rg -n 'thl-dns-lock' "$ROOT/build/config/includes.chroot/etc/init.d" "$ROOT/build/config/hooks/live" >/dev/null; then
+if grep -rn 'thl-dns-lock' "$ROOT/build/config/includes.chroot/etc/init.d" "$ROOT/build/config/hooks/live" >/dev/null 2>&1; then
     fail "stale OpenRC dependency name: thl-dns-lock"
 fi
-if rg -n 'need localmount' "$ROOT/build/config/includes.chroot/etc/init.d" >/dev/null; then
+if grep -rn 'need localmount' "$ROOT/build/config/includes.chroot/etc/init.d" >/dev/null 2>&1; then
     fail "OpenRC service graph references nonexistent localmount"
 fi
 grep -q 'curl -fsSI' "$ROOT/build/config/includes.chroot/etc/init.d/bastille-tlsdate" || fail "HTTPS time-sync implementation missing"

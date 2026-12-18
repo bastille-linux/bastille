@@ -3,8 +3,7 @@
 description="Bastille OS boot-time self-test (CI and diagnostics)"
 
 depend() {
-    need localmount
-    after dbus elogind greetd
+    after mountall.sh dbus elogind greetd
 }
 
 start() {
