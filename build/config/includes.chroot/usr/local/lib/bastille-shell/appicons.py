@@ -28,6 +28,7 @@ GRAD = {
     "store": ("#46beff", "#1b52e8"), "update": ("#9a96ff", "#4c45dc"), "install": ("#9a96ff", "#4c45dc"),
     "setup": ("#c9ccd4", "#7a7f8a"), "launcher": ("#7b7f88", "#34373d"), "generic": ("#8b9099", "#51555d"),
     "trash": ("#aab0ba", "#59606b"),
+    "windows": ("#5cb6ff", "#1763e0"), "whatsnew": ("#ffd25c", "#f26a1b"),
 }
 
 W = "#ffffff"
@@ -107,6 +108,12 @@ def _subject(kind, day):
     if kind in ("update", "install"):
         return (f'<path d="M50 22v38M34 46l16 16 16-16" fill="none" stroke="{W}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>'
                 f'<path d="M24 72h52" stroke="{W}" stroke-width="7" stroke-linecap="round"/>')
+    if kind == "windows":
+        return "".join(f'<rect x="{x}" y="{y}" width="24" height="24" rx="4" fill="{W}"/>'
+                       for x in (22, 54) for y in (22, 54))
+    if kind == "whatsnew":
+        return (f'<path d="M50 18l8 22 22 8-22 8-8 22-8-22-22-8 22-8z" fill="{W}"/>'
+                f'<circle cx="76" cy="26" r="5" fill="{W}" opacity="0.9"/>')
     if kind == "trash":
         return (f'<path d="M30 34h40l-3 40a5 5 0 01-5 4.5H38a5 5 0 01-5-4.5z" fill="{W}"/>'
                 f'<path d="M26 32h48M42 32v-5a3 3 0 013-3h10a3 3 0 013 3v5" fill="none" stroke="{W}" stroke-width="5" stroke-linecap="round"/>'

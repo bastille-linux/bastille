@@ -56,6 +56,7 @@ jobs:
           bash scripts/test-lyon.sh
           bash scripts/test-rice-store.sh
           bash scripts/test-appflags.sh
+          bash scripts/test-winrun.sh
 
       - name: Validate dnscrypt-proxy config
         run: |
@@ -148,7 +149,7 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
-          body_path: .github/release-notes-v2.0.0.md
+          body_path: .github/release-notes-v2.2.0.md
           draft: false
           files: |
             bastille-live-amd64.iso

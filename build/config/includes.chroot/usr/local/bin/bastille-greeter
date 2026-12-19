@@ -73,8 +73,6 @@ button.pbtn.confirm { background: #d64545; color: #fff; font-weight: 600; }
 button.pbtn.confirm:hover { background: #e55454; color: #fff; }
 .pdivider { background: rgba(255,255,255,0.14); min-width: 1px; margin: 9px 2px; }
 .pask { font-size: 13px; color: #c3c2b7; padding: 0 12px 0 16px; }
-dropdown.lang button { background: rgba(21,21,21,0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
-                       min-height: 36px; padding: 0 10px; box-shadow: none; color: #f0efec; font-size: 13px; }
 dropdown.userpick button { background: #1a1a19; border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
                            min-height: 40px; box-shadow: none; }
 popover contents, popover > contents { background: #151515; border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; }
@@ -166,7 +164,6 @@ class GreeterWindow(Adw.ApplicationWindow):
         self.set_decorated(False)
         self.users = human_users()
         self.busy = False
-        self.lang_choice = None          # set only when the person picks a language on this screen
 
         overlay = Gtk.Overlay()
         if os.path.exists(WALLPAPER):
@@ -238,19 +235,6 @@ class GreeterWindow(Adw.ApplicationWindow):
         self.go.connect("clicked", self.on_submit)
         card.append(self.go)
         overlay.add_overlay(card)
-
-        # top-right: language
-        top = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.START)
-        top.set_margin_end(40); top.set_margin_top(28)
-        top.append(icon("globe", "#c3c2b7", 16))
-        names = [n for _c, n, _e, _l in i18n.LANGUAGES]
-        self.lang_drop = Gtk.DropDown.new_from_strings(names)
-        self.lang_drop.add_css_class("lang")
-        cur = i18n.current()
-        self.lang_drop.set_selected(next((i for i, l in enumerate(i18n.LANGUAGES) if l[0] == cur), 0))
-        self.lang_drop.connect("notify::selected", lambda *_: self.on_lang())
-        top.append(self.lang_drop)
-        overlay.add_overlay(top)
 
         # bottom-centre: one glass pill with Restart and Shut Down; a click asks "are you sure?" in place
         self.power_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140,
@@ -327,14 +311,6 @@ class GreeterWindow(Adw.ApplicationWindow):
             self.who.set_text(self.users[i][1])
             self.avatar.set_text(self.initials(self.users[i][1]))
 
-    def on_lang(self):
-        code = i18n.LANGUAGES[self.lang_drop.get_selected()][0]
-        self.lang_choice = code
-        os.environ["BASTILLE_LANG"] = code
-        self.entry.set_placeholder_text(t("Password or PIN"))
-        self.go.set_label(t("Sign in"))
-        self.tick()
-
     def tick(self):
         now = time.localtime()
         self.clock.set_text(time.strftime("%H:%M", now))
@@ -375,8 +351,6 @@ class GreeterWindow(Adw.ApplicationWindow):
                         resp = g.request(type="post_auth_message_response")
                 elif kind == "success":
                     env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=sway"]
-                    if self.lang_choice:        # explicit choice on this screen; otherwise the user's saved language wins
-                        env.append("BASTILLE_LANG=" + self.lang_choice)
                     ok = g.request(type="start_session", cmd=SESSION_CMD, env=env)
                     if ok.get("type") == "success":
                         GLib.idle_add(self.get_application().quit)

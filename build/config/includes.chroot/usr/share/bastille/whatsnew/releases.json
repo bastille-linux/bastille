@@ -1,0 +1,36 @@
+[
+  {
+    "version": "2.2.0",
+    "codename": "Crab",
+    "date": "2026-12-19",
+    "summary": "Windows programs open like native ones, the login screen is simpler, and this What's New app is new.",
+    "items": [
+      {"icon": "windows", "title": "Windows programs, built in",
+       "text": "Double-click an .exe, .msi or .bat in Files and it runs. Proton or Wine does the work underneath; you just see an app. Installed programs appear in the launcher with their own icons, and each one gets its own private Windows folder."},
+      {"icon": "settings", "title": "Install options for Windows programs",
+       "text": "The first time you open a program you choose what it may do: graphics layers (DXVK, VKD3D), faster multithreading, a frame-rate overlay, network access and whether it can see your home folder. Change them later in Windows Apps."},
+      {"icon": "terminal", "title": "./setup.exe in the terminal",
+       "text": "Windows programs also run straight from a terminal, with the same options and the same private folder."},
+      {"icon": "install", "title": "Proton-GE on demand",
+       "text": "If no compatibility layer is installed, Bastille offers to download Proton-GE and checks it against its published SHA-512 checksum before using it."},
+      {"icon": "launcher", "title": "Shell Studio",
+       "text": "Place your own scripted panels (sectors) on the desktop, save them as layouts and switch between them from Settings, Appearance. The visual drag-and-resize canvas is still to come."},
+      {"icon": "browser", "title": "Simpler login screen",
+       "text": "The language menu is gone from the login screen. Pick your language in Settings, Language & Region."},
+      {"icon": "whatsnew", "title": "What's New",
+       "text": "This app. It opens once after each update and is always in the launcher."}
+    ]
+  },
+  {
+    "version": "2.0.0",
+    "codename": "Crab",
+    "date": "2026-12-16",
+    "summary": "Lyon, sign-in controls, more window managers and the Rice Store.",
+    "items": [
+      {"icon": "install", "title": "Lyon", "text": "Pick a backend, set Gentoo-style USE flags globally or per package, and roll back to earlier generations."},
+      {"icon": "launcher", "title": "13 window managers", "text": "labwc, Wayfire, Openbox, bspwm, awesome, herbstluftwm, IceWM, Fluxbox and spectrwm join Sway, i3, Hyprland and Window Maker."},
+      {"icon": "settings", "title": "Sign-in and lockout", "text": "Choose how often sudo and apps ask for a password, and what happens after failed attempts."},
+      {"icon": "store", "title": "Rice Store", "text": "Download checksum-verified shell themes, terminal colours and window-manager setups."}
+    ]
+  }
+]

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=What's New
+Comment=See what changed in this version of Bastille
+Exec=bastille-whatsnew
+Icon=bastille-whatsnew
+Terminal=false
+Categories=System;
+Keywords=updates;changes;release;notes;new;

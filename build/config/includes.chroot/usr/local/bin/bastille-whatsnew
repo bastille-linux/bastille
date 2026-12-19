@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""bastille-whatsnew — what changed in this version of Bastille.
+
+  bastille-whatsnew            open the window
+  bastille-whatsnew --if-new   open it only if this version has not been shown to this user yet (session start)
+  bastille-whatsnew --text     print the notes in the terminal
+"""
+
+import json
+import os
+import sys
+
+DATA = "/usr/share/bastille/whatsnew/releases.json"
+if not os.path.exists(DATA):          # running from a source checkout
+    DATA = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "share", "bastille", "whatsnew",
+                        "releases.json")
+SEEN = os.path.expanduser("~/.config/bastille/whatsnew-seen")
+APP_ID = "org.bastilleos.WhatsNew"
+
+for _p in ("/usr/local/lib/bastille-shell",
+           os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "bastille-shell")):
+    if os.path.isdir(_p):
+        sys.path.insert(0, _p)
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def releases(path=DATA):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [r for r in data if isinstance(r, dict) and r.get("version")]
+
+
+def installed_version(rels):
+    """The running system's version ('2.2.0'); falls back to the newest notes when the version file is absent."""
+    v = read("/etc/bastille/version").lstrip("v")
+    return v if v and v[0].isdigit() else (rels[0]["version"] if rels else "")
+
+
+def should_show(version, seen_path=SEEN):
+    if not version:
+        return False
+    if os.path.exists("/run/live/medium") or "bastille.selftest" in read("/proc/cmdline"):
+        return False                                    # live session or CI boot: nobody to tell
+    return read(seen_path) != version
+
+
+def mark_seen(version, seen_path=SEEN):
+    try:
+        os.makedirs(os.path.dirname(seen_path), exist_ok=True)
+        with open(seen_path, "w") as f:
+            f.write(version + "\n")
+    except OSError:
+        pass
+
+
+def as_text(rels, version):
+    out = []
+    for r in rels:
+        out.append(f"Bastille {r['version']} {r.get('codename', '')}".strip() + f"  ({r.get('date', '')})")
+        if r.get("summary"):
+            out.append(r["summary"])
+        for it in r.get("items", []):
+            out.append(f"  - {it.get('title', '')}: {it.get('text', '')}")
+        out.append("")
+    return "\n".join(out)
+
+
+def run_window(rels, version):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gtk
+    import appstyle
+    import icons
+
+    def label(text, css=None, wrap=True, xalign=0.0):
+        lab = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+        if css:
+            lab.add_css_class(css)
+        return lab
+
+    def release_block(r, hero):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        head = f"Bastille {r['version']}" + (f" “{r['codename']}”" if r.get("codename") else "")
+        t = label(head, "pagetitle" if hero else "heading")
+        box.append(t)
+        sub = " · ".join(x for x in (r.get("date", ""), r.get("summary", "")) if x)
+        if sub:
+            box.append(label(sub, "dim-label"))
+        for it in r.get("items", []):
+            row = Gtk.Box(spacing=14)
+            row.add_css_class("card")
+            for side in ("top", "bottom"):
+                getattr(row, "set_margin_" + side)(2)
+            kind = it.get("icon", "generic")
+            tile = icons.tile(kind if kind in icons.TILES else "generic", 40)
+            tile.set_margin_start(12)
+            tile.set_margin_top(12)
+            tile.set_valign(Gtk.Align.START)
+            row.append(tile)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
+            col.set_margin_top(12)
+            col.set_margin_bottom(12)
+            col.set_margin_end(14)
+            col.append(label(it.get("title", ""), "heading"))
+            col.append(label(it.get("text", ""), "dim-label"))
+            row.append(col)
+            box.append(row)
+        return box
+
+    class App(Adw.Application):
+        def __init__(self):
+            super().__init__(application_id=APP_ID, flags=0)
+
+        def do_startup(self):
+            Adw.Application.do_startup(self)
+            appstyle.install()
+
+        def do_activate(self):
+            win = self.props.active_window
+            if win:
+                win.present()
+                return
+            win = Adw.ApplicationWindow(application=self, title="What’s New")
+            win.add_css_class("bapp")
+            win.set_default_size(680, 720)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            head = Adw.HeaderBar()
+            head.pack_start(appstyle.traffic_lights())
+            outer.append(head)
+            scroll = Gtk.ScrolledWindow(vexpand=True)
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+            for side in ("start", "end", "top", "bottom"):
+                getattr(body, "set_margin_" + side)(22)
+            shown = [r for r in rels if r["version"] == version] or rels[:1]
+            older = [r for r in rels if r not in shown]
+            for r in shown:
+                body.append(release_block(r, True))
+            if older:
+                body.append(label("Earlier releases", "bsection"))
+                for r in older:
+                    body.append(release_block(r, False))
+            scroll.set_child(body)
+            outer.append(scroll)
+            foot = Gtk.Box(halign=Gtk.Align.END)
+            for side in ("start", "end", "top", "bottom"):
+                getattr(foot, "set_margin_" + side)(12)
+            ok = Gtk.Button(label="Continue")
+            ok.add_css_class("suggested-action")
+            ok.add_css_class("pill")
+            ok.connect("clicked", lambda *_: win.close())
+            foot.append(ok)
+            outer.append(foot)
+            win.set_content(outer)
+            win.present()
+
+    return App().run([])
+
+
+def main(argv):
+    rels = releases()
+    version = installed_version(rels)
+    if "--text" in argv:
+        print(as_text(rels, version))
+        return 0
+    if "--if-new" in argv:
+        if not rels or not should_show(version):
+            return 0
+        if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+            return 0
+        mark_seen(version)                  # marked first: a crash must not make it nag at every login
+    if not rels:
+        print("bastille-whatsnew: no release notes installed", file=sys.stderr)
+        return 1
+    if "--if-new" not in argv:
+        mark_seen(version)
+    return run_window(rels, version)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,9 @@
+[Default Applications]
+application/x-ms-dos-executable=bastille-winrun.desktop
+application/vnd.microsoft.portable-executable=bastille-winrun.desktop
+application/x-dosexec=bastille-winrun.desktop
+application/x-msdownload=bastille-winrun.desktop
+application/x-msdos-program=bastille-winrun.desktop
+application/x-msi=bastille-winrun.desktop
+application/x-ms-shortcut=bastille-winrun.desktop
+application/x-bat=bastille-winrun.desktop

@@ -1,0 +1,24 @@
+#!/bin/bash
+# Hook: Windows programs as native ones. Wine is the always-there fallback; Proton-GE is downloaded on demand
+# (bastille-winrun --setup-runtime). Best effort: a package missing for one architecture must not fail the image.
+set -uo pipefail
+
+arch="$(dpkg --print-architecture)"
+export DEBIAN_FRONTEND=noninteractive
+
+install_best_effort() {
+    apt-get install --no-install-recommends --yes "$@" || echo "[0150] could not install: $*"
+}
+
+install_best_effort bubblewrap icoutils cabextract
+case "$arch" in
+    amd64) install_best_effort wine wine64 libwine fonts-wine winetricks ;;
+    arm64) install_best_effort wine libwine fonts-wine ;;   # runs Windows-on-ARM programs; x86 needs an emulator
+esac
+
+# ./setup.exe in a terminal: binfmt_misc hands the file to bastille-winrun (config in /etc/binfmt.d)
+rc-update add binfmt boot 2>/dev/null || true
+
+chmod 755 /usr/local/bin/bastille-winrun /usr/local/bin/bastille-whatsnew 2>/dev/null || true
+update-desktop-database /usr/share/applications 2>/dev/null || true
+echo "[0150] windows compatibility set up on $arch"

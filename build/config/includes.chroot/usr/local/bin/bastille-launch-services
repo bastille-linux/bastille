@@ -10,6 +10,7 @@ PY
 case "$WM" in i3|windowmaker) WMTYPE=x11 ;; esac
 if [ "$WMTYPE" = x11 ]; then
     pgrep -x lxpolkit >/dev/null 2>&1 || lxpolkit &
+    bastille-whatsnew --if-new >/dev/null 2>&1 &
     wait
     exit 0
 fi
@@ -44,5 +45,8 @@ fi
 
 # kanshi (display layout daemon)
 pgrep -x kanshi >/dev/null 2>&1 || kanshi &
+
+# once after each update: what changed (does nothing in the live session or when already shown)
+bastille-whatsnew --if-new >/dev/null 2>&1 &
 
 wait

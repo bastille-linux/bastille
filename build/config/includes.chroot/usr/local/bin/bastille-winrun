@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""bastille-winrun — run Windows programs (.exe, .msi, .bat, .lnk) as if they were native.
+
+  bastille-winrun SETUP.EXE            run or install a program (asks what it may do the first time)
+  bastille-winrun --prefix NAME -- X   run something inside an existing program's own Windows folder
+  bastille-winrun --manage             Windows Apps: options, uninstall, compatibility layer
+  bastille-winrun --sync               turn Wine's shortcuts into launcher entries
+  bastille-winrun --setup-runtime      download Proton-GE (checksum verified)
+  bastille-winrun --list | --remove NAME | --dry-run … (prints the command instead of running it)
+
+Files and the terminal both end up here: the file manager through the .desktop MIME handler, and `./setup.exe`
+through binfmt_misc. With no display, or when started from a terminal, it just runs with the saved options.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+for _p in ("/usr/local/lib/bastille-shell",
+           os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "bastille-shell")):
+    if os.path.isdir(_p):
+        sys.path.insert(0, _p)
+import winapps as wa  # noqa: E402
+
+APP_ID = "org.bastilleos.WinRun"
+USAGE = __doc__
+
+
+class Plan:
+    """Everything decided about one launch, before anything is started."""
+
+    def __init__(self, target, args, prefix=None):
+        self.target, self.args = target, list(args)
+        self.explicit = prefix is not None
+        stem = os.path.splitext(os.path.basename(target.replace("\\", "/")))[0]
+        self.name = prefix or wa.slug(stem)
+        self.first_run = not os.path.isdir(wa.prefix_dir(self.name))
+        self.flags = wa.flags_for(self.name)
+        self.runtime = wa.detect_runtime()
+        self.arch = None if wa.is_windows_path(target) else wa.pe_machine(target)
+
+    @property
+    def installing(self):
+        return self.first_run or self.target.lower().endswith(".msi")
+
+    def problem(self):
+        if not wa.can_run(self.arch, emulator=bool(shutil.which("box64") or shutil.which("FEXInterpreter"))):
+            return (f"This is a {self.arch} program, and this computer is {wa.host_arch()}. "
+                    "Bastille does not include an x86 emulator for it yet.")
+        return None
+
+    def command(self):
+        return wa.build_command(self.target, self.args, self.name, self.flags, self.runtime,
+                                installing=self.installing, have_bwrap=bool(shutil.which("bwrap")))
+
+
+def run_plan(plan, log=lambda s: None):
+    argv, env = plan.command()
+    os.makedirs(wa.prefix_dir(plan.name), exist_ok=True)
+    wa.remember(plan.name, plan.flags, source=None if wa.is_windows_path(plan.target) else plan.target)
+    log("+ " + " ".join(argv))
+    code = subprocess.call(argv, env={**os.environ, **env}, cwd=os.path.expanduser("~"))
+    try:
+        wa.sync_launchers()
+    except OSError:
+        pass
+    return code
+
+
+# ── no-window paths ──────────────────────────────────────────────────────────
+
+def have_display():
+    return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
+
+
+def cli_run(plan, dry):
+    msg = plan.problem()
+    if msg:
+        print("bastille-winrun: " + msg, file=sys.stderr)
+        return 1
+    if plan.runtime is None:
+        print("bastille-winrun: no Windows compatibility layer is installed. "
+              "Run `bastille-winrun --setup-runtime`.", file=sys.stderr)
+        return 1
+    if dry:
+        argv, env = plan.command()
+        print(json.dumps({"argv": argv, "env": env, "prefix": plan.name, "installing": plan.installing}, indent=2))
+        return 0
+    return run_plan(plan, log=lambda s: print(s, file=sys.stderr))
+
+
+# ── windows ──────────────────────────────────────────────────────────────────
+
+def load_gtk():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, GLib, Gtk
+    import appstyle
+    return Adw, GLib, Gtk, appstyle
+
+
+def flag_rows(Gtk, chosen, sandbox_ok):
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    for fid in wa.ORDER:
+        desc, _d, _on, _off, needs_sandbox = wa.FLAGS[fid]
+        row = Gtk.Box(spacing=12)
+        row.set_margin_top(6)
+        row.set_margin_bottom(6)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        title = Gtk.Label(label=fid, xalign=0)
+        title.add_css_class("heading")
+        sub = desc if (sandbox_ok or not needs_sandbox) else desc + " (needs bubblewrap, not installed)"
+        d = Gtk.Label(label=sub, xalign=0, wrap=True)
+        d.add_css_class("dim-label")
+        col.append(title)
+        col.append(d)
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(chosen.get(fid)),
+                        sensitive=sandbox_ok or not needs_sandbox)
+        sw.connect("notify::active", lambda s, _p, f=fid: chosen.__setitem__(f, s.get_active()))
+        row.append(col)
+        row.append(sw)
+        box.append(row)
+    return box
+
+
+class RunApp:
+    """Asks what the program may do, makes sure a compatibility layer exists, runs it."""
+
+    def __init__(self, plan, ask):
+        self.plan, self.ask = plan, ask
+        self.Adw, self.GLib, self.Gtk, self.appstyle = load_gtk()
+        self.app = self.Adw.Application(application_id=APP_ID, flags=0)
+        self.app.connect("startup", lambda a: self.appstyle.install())
+        self.app.connect("activate", self.on_activate)
+        self.window = None
+        self.code = 0
+
+    def go(self):
+        self.app.run([])
+        return self.code
+
+    def holder(self):
+        if self.window is None:
+            self.window = self.Adw.ApplicationWindow(application=self.app)
+            self.window.set_default_size(1, 1)
+            self.window.set_visible(False)
+        return self.window
+
+    def fail(self, heading, body):
+        dlg = self.Adw.MessageDialog.new(self.holder(), heading, body)
+        dlg.add_response("ok", "OK")
+        dlg.connect("response", lambda *_: self.finish(1))
+        dlg.present()
+
+    def finish(self, code):
+        self.code = code
+        self.app.quit()
+
+    def on_activate(self, _app):
+        plan = self.plan
+        self.holder()
+        self.app.hold()
+        msg = plan.problem()
+        if msg:
+            return self.fail("Can’t run this program", msg)
+        if plan.runtime is None:
+            return self.offer_runtime()
+        if plan.first_run or self.ask:
+            return self.ask_options()
+        self.start()
+
+    def offer_runtime(self):
+        dlg = self.Adw.MessageDialog.new(self.holder(), "Windows programs need a compatibility layer",
+                                         "Bastille runs Windows programs with Proton underneath. Download "
+                                         "Proton-GE (about 500 MB) from github.com? The download is verified "
+                                         "with its published SHA-512 checksum.")
+        dlg.add_response("cancel", "Not now")
+        dlg.add_response("get", "Download")
+        dlg.set_response_appearance("get", self.Adw.ResponseAppearance.SUGGESTED)
+        dlg.connect("response", lambda d, r: self.download() if r == "get" else self.finish(1))
+        dlg.present()
+
+    def download(self):
+        dlg = self.Adw.MessageDialog.new(self.holder(), "Downloading Proton-GE", "Starting…")
+        bar = self.Gtk.ProgressBar()
+        dlg.set_extra_child(bar)
+        dlg.present()
+
+        def work():
+            try:
+                def prog(done, total):
+                    if total:
+                        self.GLib.idle_add(bar.set_fraction, min(1.0, done / total))
+                wa.install_proton(progress=prog)
+                err = None
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+            self.GLib.idle_add(after, err)
+
+        def after(err):
+            dlg.close()
+            if err:
+                self.fail("Couldn’t download Proton", err)
+            else:
+                self.plan.runtime = wa.detect_runtime()
+                self.ask_options() if (self.plan.first_run or self.ask) else self.start()
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def ask_options(self):
+        plan = self.plan
+        chosen = dict(plan.flags)
+        name = os.path.basename(plan.target.replace("\\", "/"))
+        dlg = self.Adw.MessageDialog.new(self.holder(), f"Run {name}",
+                                         "This Windows program gets its own private Windows folder. "
+                                         "Choose what it may do; you can change this later in Windows Apps.")
+        dlg.set_extra_child(flag_rows(self.Gtk, chosen, bool(shutil.which("bwrap"))))
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("run", "Install" if plan.installing else "Run")
+        dlg.set_response_appearance("run", self.Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("run")
+
+        def answered(_d, r):
+            if r != "run":
+                return self.finish(0)
+            plan.flags = chosen
+            self.start()
+        dlg.connect("response", answered)
+        dlg.present()
+
+    def start(self):
+        def work():
+            try:
+                code = run_plan(self.plan)
+            except Exception as e:  # noqa: BLE001
+                self.GLib.idle_add(self.fail, "Couldn’t start the program", str(e))
+                return
+            self.GLib.idle_add(self.finish, code)
+        threading.Thread(target=work, daemon=True).start()
+
+
+class ManageApp:
+    """Windows Apps: every program with its own options, and the compatibility layer."""
+
+    def __init__(self):
+        self.Adw, self.GLib, self.Gtk, self.appstyle = load_gtk()
+        self.app = self.Adw.Application(application_id=APP_ID + ".Manage", flags=0)
+        self.app.connect("startup", lambda a: self.appstyle.install())
+        self.app.connect("activate", self.on_activate)
+
+    def go(self):
+        return self.app.run([])
+
+    def on_activate(self, _app):
+        Adw, Gtk = self.Adw, self.Gtk
+        win = Adw.ApplicationWindow(application=self.app, title="Windows Apps")
+        win.add_css_class("bapp")
+        win.set_default_size(620, 640)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        head = Adw.HeaderBar()
+        head.pack_start(self.appstyle.traffic_lights())
+        outer.append(head)
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for side in ("start", "end", "top", "bottom"):
+            getattr(self.body, "set_margin_" + side)(18)
+        scroll.set_child(self.body)
+        outer.append(scroll)
+        win.set_content(outer)
+        self.win = win
+        self.refresh()
+        win.present()
+
+    def refresh(self):
+        Adw, Gtk = self.Adw, self.Gtk
+        child = self.body.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.body.remove(child)
+            child = nxt
+        title = Gtk.Label(label="Windows Apps", xalign=0)
+        title.add_css_class("pagetitle")
+        self.body.append(title)
+
+        rt = wa.detect_runtime()
+        label = {"umu": "Proton (umu)", "proton": "Proton-GE", "wine": "Wine"}.get(rt["kind"]) if rt else "None installed"
+        box = Gtk.Box(spacing=12)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        h = Gtk.Label(label="Compatibility layer", xalign=0)
+        h.add_css_class("heading")
+        d = Gtk.Label(label=label, xalign=0)
+        d.add_css_class("dim-label")
+        col.append(h)
+        col.append(d)
+        box.append(col)
+        btn = Gtk.Button(label="Download Proton-GE", valign=Gtk.Align.CENTER)
+        btn.connect("clicked", lambda *_: self.get_runtime(btn))
+        box.append(btn)
+        self.body.append(box)
+
+        names = wa.list_prefixes()
+        if not names:
+            empty = Gtk.Label(label="No Windows programs yet. Open an .exe from Files and it appears here.",
+                              xalign=0, wrap=True)
+            empty.add_css_class("dim-label")
+            self.body.append(empty)
+        for name in names:
+            self.body.append(self.app_card(name))
+
+    def app_card(self, name):
+        Adw, Gtk = self.Adw, self.Gtk
+        chosen = wa.flags_for(name)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.add_css_class("card")
+        for side in ("start", "end", "top", "bottom"):
+            getattr(card, "set_margin_" + side)(0)
+        top = Gtk.Box(spacing=8)
+        top.set_margin_start(14)
+        top.set_margin_end(14)
+        top.set_margin_top(12)
+        t = Gtk.Label(label=name, xalign=0, hexpand=True)
+        t.add_css_class("heading")
+        top.append(t)
+        rm = Gtk.Button(label="Remove")
+        rm.add_css_class("destructive-action")
+        rm.connect("clicked", lambda *_: self.confirm_remove(name))
+        top.append(rm)
+        card.append(top)
+        rows = flag_rows(Gtk, chosen, bool(shutil.which("bwrap")))
+        rows.set_margin_start(14)
+        rows.set_margin_end(14)
+        rows.set_margin_bottom(10)
+        for fid_switch in self.switches(rows):
+            fid_switch.connect("notify::active", lambda *_: wa.remember(name, chosen))
+        card.append(rows)
+        return card
+
+    @staticmethod
+    def switches(box):
+        out = []
+        row = box.get_first_child()
+        while row:
+            w = row.get_last_child()
+            if w is not None and w.__class__.__name__ == "Switch":
+                out.append(w)
+            row = row.get_next_sibling()
+        return out
+
+    def confirm_remove(self, name):
+        dlg = self.Adw.MessageDialog.new(self.win, f"Remove {name}?",
+                                         "The program, its saved data and its launcher entries are deleted.")
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("remove", "Remove")
+        dlg.set_response_appearance("remove", self.Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def answered(_d, r):
+            if r == "remove":
+                wa.remove_prefix(name)
+                self.refresh()
+        dlg.connect("response", answered)
+        dlg.present()
+
+    def get_runtime(self, btn):
+        btn.set_sensitive(False)
+        btn.set_label("Downloading…")
+
+        def work():
+            try:
+                wa.install_proton()
+            except Exception:  # noqa: BLE001
+                pass
+            self.GLib.idle_add(self.refresh)
+        threading.Thread(target=work, daemon=True).start()
+
+
+# ── entry ────────────────────────────────────────────────────────────────────
+
+def main(argv):
+    prefix, dry, ask, rest = None, False, False, []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            print(USAGE)
+            return 0
+        if a == "--manage":
+            return ManageApp().go() if have_display() else _no_display()
+        if a == "--sync":
+            for f in wa.sync_launchers():
+                print(f)
+            return 0
+        if a == "--list":
+            for n in wa.list_prefixes():
+                print(n)
+            return 0
+        if a == "--remove":
+            if i + 1 >= len(argv) or not wa.NAME_RE.match(argv[i + 1]):
+                print("usage: bastille-winrun --remove NAME", file=sys.stderr)
+                return 2
+            wa.remove_prefix(argv[i + 1])
+            return 0
+        if a == "--setup-runtime":
+            def prog(done, total):
+                if total:
+                    print(f"\r{done * 100 // total}%", end="", file=sys.stderr, flush=True)
+            try:
+                print("\n" + wa.install_proton(progress=prog))
+            except Exception as e:  # noqa: BLE001
+                print(f"bastille-winrun: {e}", file=sys.stderr)
+                return 1
+            return 0
+        if a == "--prefix":
+            if i + 1 >= len(argv) or not wa.NAME_RE.match(argv[i + 1]):
+                print("bastille-winrun: bad --prefix", file=sys.stderr)
+                return 2
+            prefix = argv[i + 1]
+            i += 2
+            continue
+        if a == "--dry-run":
+            dry = True
+        elif a == "--ask":
+            ask = True
+        elif a == "--":
+            rest = argv[i + 1:]
+            break
+        else:
+            rest = argv[i:]
+            break
+        i += 1
+    if not rest:
+        print(USAGE, file=sys.stderr)
+        return 2
+    target, args = rest[0], rest[1:]
+    if not wa.is_windows_path(target) and not os.path.isfile(target):
+        print(f"bastille-winrun: {target}: no such file", file=sys.stderr)
+        return 1
+    plan = Plan(target if wa.is_windows_path(target) else os.path.abspath(target), args, prefix)
+    interactive = have_display() and not dry and (ask or not sys.stdin.isatty())
+    if interactive:
+        return RunApp(plan, ask).go()
+    return cli_run(plan, dry)
+
+
+def _no_display():
+    print("bastille-winrun: no display", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

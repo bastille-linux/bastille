@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Apps
+Comment=Manage Windows programs and the compatibility layer
+Exec=bastille-winrun --manage
+Icon=bastille-windows
+Terminal=false
+Categories=System;Settings;
+Keywords=windows;exe;wine;proton;

@@ -53,6 +53,8 @@ PATHS = {
     "trash": "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
     "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     "store": "M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2",
+    "windows": "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z",
+    "sparkle": "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z",
     "minus": "M5 12h14",
     "back": "M15 6l-6 6 6 6",
     "info": "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01",
@@ -88,13 +90,15 @@ TILES = {
     "launcher": ("#6a6e74", "#34373b"), "generic": ("#7b8088", "#4a4e55"),
     "store": ("#3fb8ff", "#1a4fe0"), "update": ("#8d8bff", "#4a43d8"), "setup": ("#a8aab0", "#5e6066"),
     "trash": ("#9ca3af", "#4b5563"),
+    "windows": ("#4fb3ff", "#1560d8"), "whatsnew": ("#ffcf5c", "#ef6a1a"),
 }
 TILE_GLYPH = {"files": "folder", "browser": "globe", "terminal": "term", "settings": "gear", "mail": "mail",
               "messages": "msg", "notes": "notes", "calendar": "cal", "music": "music", "weather": "cloud",
               "communications": "chat",
               "maps": "map", "documents": "doc", "sheets": "table", "presentations": "slides",
               "install": "download", "launcher": "apps", "generic": "apps", "store": "store",
-              "update": "download", "setup": "gear", "trash": "trash"}
+              "update": "download", "setup": "gear", "trash": "trash", "windows": "windows",
+              "whatsnew": "sparkle"}
 
 _cache = {}
 
