@@ -61,3 +61,67 @@ default = true
 desc = "Sound output"
 flatpak = ["--socket=pulseaudio"]
 flatpak_off = ["--nosocket=pulseaudio"]
+
+["org.nicotine_plus.Nicotine"]
+description = "Nicotine+ Soulseek client (Flatpak)"
+["org.nicotine_plus.Nicotine".flags.network]
+default = true
+desc = "Network access"
+flatpak = ["--share=network"]
+flatpak_off = ["--unshare=network"]
+["org.nicotine_plus.Nicotine".flags.wayland]
+default = true
+desc = "Native Wayland (falls back to X11 when off)"
+flatpak = ["--socket=wayland"]
+flatpak_off = ["--nosocket=wayland", "--socket=fallback-x11"]
+["org.nicotine_plus.Nicotine".flags.music]
+default = true
+desc = "Read and write your Music folder"
+flatpak = ["--filesystem=xdg-music"]
+flatpak_off = ["--nofilesystem=xdg-music"]
+["org.nicotine_plus.Nicotine".flags.home]
+default = false
+desc = "Read and write your whole home folder"
+flatpak = ["--filesystem=home"]
+flatpak_off = ["--nofilesystem=home"]
+
+["org.videolan.VLC"]
+description = "VLC media player (Flatpak)"
+["org.videolan.VLC".flags.network]
+default = true
+desc = "Network access"
+flatpak = ["--share=network"]
+flatpak_off = ["--unshare=network"]
+["org.videolan.VLC".flags.wayland]
+default = true
+desc = "Native Wayland (falls back to X11 when off)"
+flatpak = ["--socket=wayland"]
+flatpak_off = ["--nosocket=wayland", "--socket=fallback-x11"]
+["org.videolan.VLC".flags.audio]
+default = true
+desc = "Sound output"
+flatpak = ["--socket=pulseaudio"]
+flatpak_off = ["--nosocket=pulseaudio"]
+["org.videolan.VLC".flags.home]
+default = false
+desc = "Read and write your whole home folder"
+flatpak = ["--filesystem=home"]
+flatpak_off = ["--nofilesystem=home"]
+
+["org.keepassxc.KeePassXC"]
+description = "KeePassXC password manager (Flatpak)"
+["org.keepassxc.KeePassXC".flags.network]
+default = false
+desc = "Network access"
+flatpak = ["--share=network"]
+flatpak_off = ["--unshare=network"]
+["org.keepassxc.KeePassXC".flags.wayland]
+default = true
+desc = "Native Wayland (falls back to X11 when off)"
+flatpak = ["--socket=wayland"]
+flatpak_off = ["--nosocket=wayland", "--socket=fallback-x11"]
+["org.keepassxc.KeePassXC".flags.home]
+default = false
+desc = "Read and write your whole home folder"
+flatpak = ["--filesystem=home"]
+flatpak_off = ["--nofilesystem=home"]

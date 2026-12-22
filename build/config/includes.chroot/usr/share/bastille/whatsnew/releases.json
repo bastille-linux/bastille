@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.2.1",
+    "codename": "Crab",
+    "date": "2026-12-22",
+    "summary": "Soulseek is built in, Lyon gets package sets, and launcher and icon fixes.",
+    "items": [
+      {"icon": "music", "title": "Soulseek", "text": "Nicotine+, a free Soulseek client, is preinstalled. Update Music to open it from the sidebar. Soulseek is not anonymous without a VPN."},
+      {"icon": "install", "title": "Lyon package sets", "text": "Add a whole group at once, such as @music or @privacy. New search, info and diff commands."},
+      {"icon": "settings", "title": "Fixes", "text": "The launcher follows your app settings, apps have their own icons, and the system identifies itself as Bastille OS."}
+    ]
+  },
+  {
     "version": "2.2.0",
     "codename": "Crab",
     "date": "2026-12-19",

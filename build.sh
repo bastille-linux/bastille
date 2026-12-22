@@ -42,6 +42,11 @@ if [ -f "$BUILD_DIR/config/bootstrap" ] &&
         "$BUILD_DIR/config/source"
 fi
 
+# Keep the distribution identity consistent for local and CI builds.
+mkdir -p "$BUILD_DIR/config/includes.chroot/etc/bastille"
+printf 'v%s\n' "$(cat "$SCRIPT_DIR/VERSION")" > "$BUILD_DIR/config/includes.chroot/etc/bastille/version"
+cat "$SCRIPT_DIR/CODENAME" > "$BUILD_DIR/config/includes.chroot/etc/bastille/codename"
+
 # Make auto/* scripts executable
 chmod +x "$BUILD_DIR"/auto/*
 chmod +x "$BUILD_DIR"/config/hooks/live/*.hook.chroot 2>/dev/null || true

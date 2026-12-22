@@ -1,0 +1,26 @@
+#!/bin/sh
+# Publish the distribution identity after the base packages are installed.
+set -eu
+version=$(cat /etc/bastille/version 2>/dev/null || echo 2.2.1)
+version=${version#v}
+case "$version" in ''|*[!0-9.]*) version=2.2.1 ;; esac
+codename=$(cat /etc/bastille/codename 2>/dev/null || echo Crab)
+case "$codename" in ''|*[!a-zA-Z0-9_-]*) codename=Crab ;; esac
+# Replace a possible symlink without modifying Debian's vendor file.
+rm -f /etc/os-release
+cat > /etc/os-release <<EOF
+PRETTY_NAME="Bastille OS $version ($codename)"
+NAME="Bastille OS"
+ID=bastille
+ID_LIKE=debian
+VERSION="$version ($codename)"
+VERSION_ID="$version"
+VERSION_CODENAME=$codename
+HOME_URL="https://github.com/bastille-linux/bastille"
+EOF
+cat > /etc/lsb-release <<EOF
+DISTRIB_ID=Bastille
+DISTRIB_RELEASE=$version
+DISTRIB_CODENAME=$codename
+DISTRIB_DESCRIPTION="Bastille OS $version ($codename)"
+EOF

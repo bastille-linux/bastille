@@ -264,3 +264,6 @@ bubblewrap
 xdg-dbus-proxy
 gstreamer1.0-plugins-good
 gir1.2-polkit-1.0
+
+# Soulseek client used by the Music app (GPL-3.0+)
+nicotine

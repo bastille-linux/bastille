@@ -3,5 +3,5 @@ Type=Application
 Name=Install Bastille
 Comment=Install Bastille to disk with LUKS2 encryption
 Exec=bastille-install
-Icon=drive-harddisk-symbolic
+Icon=bastille-install
 Categories=Settings;

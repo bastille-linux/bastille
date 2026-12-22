@@ -357,6 +357,25 @@ def rollback(n, runner, db, root="", spec_path=None):
     return switch(g["spec"], runner, db, root=root, prune=True, spec_path=spec_path)
 
 
+def diff_generations(a, b, root=""):
+    """Lines describing what changed from generation a to generation b."""
+    old, new = load_generation(a, root)["packages"], load_generation(b, root)["packages"]
+    out = []
+    for name in sorted(set(old) | set(new)):
+        o, n = old.get(name), new.get(name)
+        if o is None:
+            out.append(f"+ {name} [{n['backend']}]")
+        elif n is None:
+            out.append(f"- {name} [{o['backend']}]")
+        else:
+            changes = [f"{label}: {o.get(k) or 'none'} → {n.get(k) or 'none'}"
+                       for k, label in (("backend", "backend"), ("sig", "flags"), ("pin", "version"))
+                       if o.get(k) != n.get(k)]
+            if changes:
+                out.append(f"~ {name}  " + "; ".join(changes))
+    return out
+
+
 # ── verification ─────────────────────────────────────────────────────────────
 
 def verify(spec, state, db, runner=None):

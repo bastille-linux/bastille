@@ -1,30 +1,12 @@
-#!/usr/bin/env python3
-"""Launch an installed hosted app, or open its installer in the Bastille Store."""
-
-import os
-import re
-import sys
-
-APP_IDS = {
-    "browser", "calendar", "communications", "documents", "files", "mail", "maps",
-    "messages", "music", "notes", "presentations", "settings", "sheets", "terminal", "weather",
-}
-
-
-def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in APP_IDS or not re.fullmatch(r"[a-z]+", sys.argv[1]):
-        print("Usage: bastille-app-open APP", file=sys.stderr)
-        return 2
-    app = sys.argv[1]
-    binary = f"/usr/local/bin/bastille-{app}"
-    if os.access(binary, os.X_OK):
-        os.execv(binary, [binary, *sys.argv[2:]])
-    try:
-        os.execvp("bastille-store", ["bastille-store", "--bastille-apps"])
-    except OSError as exc:
-        print(f"Cannot open the Bastille app store: {exc}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+#!/bin/sh
+# Launch installed apps without starting a Python interpreter for the dispatcher.
+case "${1-}" in
+    browser|calendar|communications|documents|files|mail|maps|messages|music|notes|presentations|settings|sheets|terminal|weather) app=$1 ;;
+    *) echo "Usage: bastille-app-open APP" >&2; exit 2 ;;
+esac
+shift
+binary="/usr/local/bin/bastille-$app"
+if [ -x "$binary" ]; then
+    exec "$binary" "$@"
+fi
+exec bastille-store --bastille-apps

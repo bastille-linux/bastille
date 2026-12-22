@@ -2303,8 +2303,8 @@ class LyonPage(Page):
         super().__init__("Lyon", "Declarative packages with USE flags and rollbackable generations")
         import sys as _sys
         _sys.path.insert(0, "/usr/local/lib")
-        from lyon import spec as lspec, engine as lengine
-        self.lspec, self.lengine = lspec, lengine
+        from lyon import spec as lspec, engine as lengine, sets as lsets
+        self.lspec, self.lengine, self.lsets = lspec, lengine, lsets
         try:
             with open(lspec.SPEC_PATH) as f:
                 self.spec = lspec.parse(f.read())
@@ -2343,6 +2343,12 @@ class LyonPage(Page):
                          self.new_name, self.new_backend),
                      Row("sliders", "", "Flags for this package", "Overrides the global flags", self.new_flags,
                          button("Add", self._add, "pri")))
+
+        self.sets = lsets.load_db()
+        set_rows = [Row("apps", "pu", f"@{n}", f"{s['description']}: {', '.join(s['packages'])}",
+                        button("Add", lambda n=n: self._add_set(n))) for n, s in sorted(self.sets.items())]
+        if set_rows:
+            self.section("Package sets", *set_rows)
 
         self.out = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.msg = label("", "b2-desc", wrap=True)
@@ -2386,6 +2392,11 @@ class LyonPage(Page):
                             button("Remove", lambda n=name: self._remove(n), "dng")))
         self.pkg_card.append(section("Packages in the spec", *rows) if rows else
                              section("Packages in the spec", Row("info", "", "No packages yet", "Add one below")))
+
+    def _add_set(self, name):
+        self.spec = self.lsets.add(self.spec, name, self.sets)
+        self.dirty = True
+        self._rebuild_packages()
 
     def _remove(self, name):
         self.spec["packages"].pop(name, None)

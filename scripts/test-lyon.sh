@@ -143,6 +143,25 @@ en.switch('[packages."org.mozilla.firefox"]\nbackend="flatpak"\nflags=["-network
 j = [" ".join(c) for c in rf.history]
 assert any(c.endswith("install -y --noninteractive flathub org.mozilla.firefox") for c in j)
 assert any("--unshare=network" in c for c in j) and not any("--share=network" in c for c in j)
+# ── sets ──
+from lyon import sets as st
+SETS = st.load_db(inc + "/share/lyon/sets")
+assert {"music", "privacy", "media", "dev"} <= set(SETS)
+assert "nicotine" in st.members("@music", SETS)
+base = sp.parse('[lyon]\nbackend="flatpak"\n[packages.mpv]\nbackend="source"\nflags=["+vulkan"]\n')
+added = st.add(base, "@music", SETS)
+assert added["packages"]["nicotine"]["backend"] == "binary"
+assert added["packages"]["mpv"] == base["packages"]["mpv"], "a set must not overwrite the user's entry"
+left, kept = st.remove(added, "@music", SETS)
+assert kept == ["mpv"] and set(left["packages"]) == {"mpv"}
+try:
+    st.add(base, "@nope", SETS); raise AssertionError("unknown set accepted")
+except sp.SpecError:
+    pass
+
+# ── generation diff (uses the generations recorded above) ──
+assert en.diff_generations(1, 2, root) == ["- htop [coded]", "+ nano [coded]"]
+assert en.diff_generations(1, 3, root) == []
 print("lyon engine ok")
 PY
 
@@ -189,4 +208,11 @@ LY --dry-run plan | grep -q 'Nothing to do\|install\|rebuild'
 ! LY backend nix 2>/dev/null
 ! LY frobnicate >/dev/null 2>&1
 LY version | grep -q '^0\.'
+LY sets | grep -q '@music'
+LY search soulseek | grep -q '@music'
+LY info mpv | grep -q '@media'
+! LY search zzzznothing >/dev/null
+! LY diff x 2>/dev/null
+LY install --dry-run @music 2>&1 | grep -q 'nicotine'
+! LY install --dry-run @nope 2>/dev/null
 echo "Lyon checks passed."

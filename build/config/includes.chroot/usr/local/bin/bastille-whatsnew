@@ -37,6 +37,8 @@ def releases(path=DATA):
             data = json.load(f)
     except (OSError, ValueError):
         return []
+    if not isinstance(data, list):
+        return []
     return [r for r in data if isinstance(r, dict) and r.get("version")]
 
 
@@ -49,8 +51,8 @@ def installed_version(rels):
 def should_show(version, seen_path=SEEN):
     if not version:
         return False
-    if os.path.exists("/run/live/medium") or "bastille.selftest" in read("/proc/cmdline"):
-        return False                                    # live session or CI boot: nobody to tell
+    if "bastille.selftest" in read("/proc/cmdline"):
+        return False
     return read(seen_path) != version
 
 
@@ -80,8 +82,11 @@ def run_window(rels, version):
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gtk
-    import appstyle
-    import icons
+    import logging
+    try:
+        import appstyle
+    except ImportError:
+        appstyle = None
 
     def label(text, css=None, wrap=True, xalign=0.0):
         lab = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
@@ -103,7 +108,8 @@ def run_window(rels, version):
             for side in ("top", "bottom"):
                 getattr(row, "set_margin_" + side)(2)
             kind = it.get("icon", "generic")
-            tile = icons.tile(kind if kind in icons.TILES else "generic", 40)
+            tile = Gtk.Image.new_from_icon_name("bastille-" + kind if kind.isalnum() else "bastille-whatsnew")
+            tile.set_pixel_size(40)
             tile.set_margin_start(12)
             tile.set_margin_top(12)
             tile.set_valign(Gtk.Align.START)
@@ -124,7 +130,11 @@ def run_window(rels, version):
 
         def do_startup(self):
             Adw.Application.do_startup(self)
-            appstyle.install()
+            if appstyle:
+                try:
+                    appstyle.install()
+                except Exception:
+                    logging.exception("Could not load Bastille styling")
 
         def do_activate(self):
             win = self.props.active_window
@@ -136,7 +146,7 @@ def run_window(rels, version):
             win.set_default_size(680, 720)
             outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             head = Adw.HeaderBar()
-            head.pack_start(appstyle.traffic_lights())
+            head.set_title_widget(Adw.WindowTitle.new("What’s New", "Bastille"))
             outer.append(head)
             scroll = Gtk.ScrolledWindow(vexpand=True)
             body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
@@ -163,6 +173,7 @@ def run_window(rels, version):
             outer.append(foot)
             win.set_content(outer)
             win.present()
+            mark_seen(version)
 
     return App().run([])
 
@@ -178,12 +189,9 @@ def main(argv):
             return 0
         if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
             return 0
-        mark_seen(version)                  # marked first: a crash must not make it nag at every login
     if not rels:
         print("bastille-whatsnew: no release notes installed", file=sys.stderr)
         return 1
-    if "--if-new" not in argv:
-        mark_seen(version)
     return run_window(rels, version)
 
 

@@ -4,7 +4,7 @@ import os
 import sys
 
 from . import __version__, BACKENDS
-from . import engine, flags as fl, spec as sp
+from . import engine, flags as fl, sets as st, spec as sp
 
 HELP = """lyon — declarative packages with USE flags
 
@@ -13,10 +13,16 @@ HELP = """lyon — declarative packages with USE flags
   lyon switch [--prune]            make the system match /etc/lyon/lyon.toml
   lyon install PKG [+flag -flag…]  add a package (and its flags) to the spec, then switch
   lyon remove PKG                  drop a package from the spec, then switch
+  lyon sets                        list package sets
+  lyon install @SET                add every package in a set, then switch
+  lyon remove @SET                 drop a set (keeps members you gave flags or a version)
+  lyon search TERM                 find packages with flags, and sets
+  lyon info PKG                    spec entry, installed state and flags of a package
   lyon use [+flag -flag…]          show or change global flags
   lyon flags PKG                   what each flag does for PKG, and its current value
   lyon backend [NAME]              show or set the default backend
   lyon generations                 list saved generations
+  lyon diff A [B]                  what changed between generations (B: the current one)
   lyon rollback [N]                go back to generation N (default: the previous one)
   lyon verify                      report drift between spec, records and the machine
   lyon init [--backend NAME]       write a starter spec
@@ -51,6 +57,11 @@ def _db(args):
     if args.root and not os.path.isdir(d):
         d = fl.FLAG_DIR
     return fl.load_db(d)
+
+
+def _sets(args):
+    d = os.path.join(args.root, "usr/share/lyon/sets") if args.root else st.SET_DIR
+    return st.load_db(d if os.path.isdir(d) else st.SET_DIR)
 
 
 def _show_actions(actions):
@@ -179,7 +190,17 @@ def _run(args, rest):
             print(f"lyon {cmd}: name a package", file=sys.stderr)
             return 2
         name, toks = rest[0], rest[1:]
-        if cmd == "install":
+        if name.startswith("@"):
+            if toks:
+                print("lyon: flags apply to single packages, not sets", file=sys.stderr)
+                return 2
+            if cmd == "install":
+                spec = st.add(spec, name, _sets(args), args.backend)
+            else:
+                spec, kept = st.remove(spec, name, _sets(args))
+                if kept:
+                    print("lyon: kept (you set flags or a version): " + " ".join(kept))
+        elif cmd == "install":
             backend = args.backend or spec["lyon"]["backend"]
             raw = {"lyon": spec["lyon"], "use": spec["use"], "services": spec["services"],
                    "packages": {**spec["packages"], name: {"backend": backend, "flags": toks}}}
@@ -194,6 +215,48 @@ def _run(args, rest):
         _show_actions(actions)
         if n:
             print(f"Generation {n} saved.")
+        return 0
+    if cmd == "sets":
+        for name, s in sorted(_sets(args).items()):
+            print(f"  @{name:<10} {s['description']}\n              {' '.join(s['packages'])}")
+        return 0
+    if cmd == "search":
+        if not rest:
+            print("lyon search: give a word to look for", file=sys.stderr)
+            return 2
+        term = rest[0].lower()
+        hits = [(n, e["description"]) for n, e in sorted(db.items())
+                if term in f"{n} {e['description']} {' '.join(e['flags'])}".lower()]
+        hits += [("@" + n, s["description"]) for n, s in sorted(_sets(args).items())
+                 if term in f"{n} {s['description']} {' '.join(s['packages'])}".lower()]
+        for name, desc in hits:
+            print(f"  {name:<32} {desc}")
+        if not hits:
+            print("No flag entry or set matches. Any Debian package can still be installed by name.")
+        return 0 if hits else 1
+    if cmd == "info":
+        if not rest:
+            print("lyon info: name a package", file=sys.stderr)
+            return 2
+        name = rest[0]
+        entry, cur = spec["packages"].get(name), state["packages"].get(name)
+        in_sets = [f"@{n}" for n, s in sorted(_sets(args).items()) if name in s["packages"]]
+        print(name + (f" — {db[name]['description']}" if name in db else ""))
+        print("spec:      " + (f"{entry['backend']}, flags: {' '.join(entry['flags']) or 'default'}" if entry else "not listed"))
+        print("installed: " + (f"by Lyon [{cur['backend']}] {cur.get('sig', '')}".rstrip() if cur else "not managed by Lyon"))
+        print("sets:      " + (" ".join(in_sets) or "none"))
+        resolved, _ = fl.resolve(name, spec["use"]["flags"], entry["flags"] if entry else [], db)
+        if resolved:
+            print("flags:     " + fl.signature(resolved))
+        return 0
+    if cmd == "diff":
+        if not rest or not all(w.isdigit() for w in rest[:2]):
+            print("lyon diff: give one or two generation numbers", file=sys.stderr)
+            return 2
+        a = int(rest[0])
+        b = int(rest[1]) if len(rest) > 1 else state["generation"]
+        lines = engine.diff_generations(a, b, args.root)
+        print("\n".join("  " + x for x in lines) if lines else f"Generations {a} and {b} hold the same packages.")
         return 0
     if cmd == "use":
         if not rest:

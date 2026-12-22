@@ -2,7 +2,7 @@
 Name=Browser
 Comment=Tor-integrated privacy browser
 Exec=bastille-browser
-Icon=web-browser-symbolic
+Icon=bastille-browser
 Terminal=false
 Type=Application
 Categories=Network;WebBrowser;

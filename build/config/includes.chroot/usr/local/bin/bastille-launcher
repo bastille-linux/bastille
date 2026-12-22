@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """bastille-launcher — Bastille OS application launcher (Wayland-native GTK4)."""
 
+import shlex
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -14,46 +15,16 @@ from gi.repository import Gtk, Adw, Gio, GLib, Gdk
 APP_ID = "org.bastilleos.Launcher"
 
 def get_apps():
-    """Return list of (name, exec_cmd, icon_name) from .desktop files."""
-    dirs = [
-        "/usr/share/applications",
-        "/usr/local/share/applications",
-        os.path.expanduser("~/.local/share/applications"),
-        "/var/lib/flatpak/exports/share/applications",
-    ]
-    seen = set()
+    """Use the desktop registry for visibility, overrides and launch metadata."""
     apps = []
-    for d in dirs:
-        if not os.path.isdir(d):
+    for info in Gio.AppInfo.get_all():
+        if not info.should_show():
             continue
-        for f in sorted(Path(d).glob("*.desktop")):
-            try:
-                kv = {}
-                with open(f) as fh:
-                    in_entry = False
-                    for line in fh:
-                        line = line.strip()
-                        if line == "[Desktop Entry]":
-                            in_entry = True
-                        elif line.startswith("[") and in_entry:
-                            break
-                        elif in_entry and "=" in line:
-                            k, _, v = line.partition("=")
-                            kv[k.strip()] = v.strip()
-                if kv.get("Type") != "Application":
-                    continue
-                if kv.get("NoDisplay", "false").lower() == "true":
-                    continue
-                name = kv.get("Name", "")
-                if not name or name in seen:
-                    continue
-                exec_cmd = kv.get("Exec", "").split("%")[0].strip()
-                icon = kv.get("Icon", "application-x-executable")
-                seen.add(name)
-                apps.append((name, exec_cmd, icon))
-            except Exception:
-                continue
-    return sorted(apps, key=lambda x: x[0].lower())
+        name = info.get_display_name()
+        icon = info.get_string("Icon") if isinstance(info, Gio.DesktopAppInfo) else None
+        if name:
+            apps.append((name, info, icon or "application-x-executable"))
+    return sorted(apps, key=lambda item: item[0].casefold())
 
 
 class LauncherWindow(Gtk.Window):
@@ -194,9 +165,16 @@ class LauncherWindow(Gtk.Window):
     def _on_activate(self, listbox, row):
         self._launch(row._cmd)
 
-    def _launch(self, cmd):
-        if cmd:
-            subprocess.Popen(cmd, shell=True, start_new_session=True)
+    def _launch(self, info):
+        try:
+            if isinstance(info, Gio.DesktopAppInfo) and info.get_boolean("Terminal"):
+                # GLib does not know Bastille's terminals, so open one ourselves.
+                argv = [a for a in shlex.split(info.get_commandline()) if not a.startswith("%")]
+                subprocess.Popen(["alacritty", "-e", *argv], start_new_session=True)
+            else:
+                info.launch([], Gdk.Display.get_default().get_app_launch_context())
+        except (GLib.Error, OSError) as e:
+            print(f"bastille-launcher: could not start {info.get_display_name()}: {e}", file=sys.stderr)
         self.close()
 
 

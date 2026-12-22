@@ -1,0 +1,16 @@
+# Lyon package sets: a named group of Debian packages, added with `lyon install @name`.
+[music]
+description = "Soulseek sharing, playback and tagging"
+packages = ["nicotine", "mpv", "picard", "soundconverter"]
+
+[privacy]
+description = "Metadata removal, passwords and onion file sharing"
+packages = ["mat2", "keepassxc", "onionshare"]
+
+[media]
+description = "Play, convert and record media"
+packages = ["mpv", "ffmpeg", "audacity"]
+
+[dev]
+description = "Basic development tools"
+packages = ["git", "build-essential", "ripgrep", "fd-find"]
