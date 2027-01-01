@@ -1,0 +1,2 @@
+PS1='lyon:\w$ '
+enable -n cd pwd echo printf read type help history alias unalias source . pushd popd dirs

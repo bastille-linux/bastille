@@ -1,0 +1,43 @@
+name: Build Lyon
+
+on:
+  push:
+    branches: [release/lyon-0.1.0]
+    paths:
+      - 'lyon-dist/**'
+      - '.github/workflows/build-lyon.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build kernel and initramfs
+        run: docker buildx build --platform linux/amd64 --target export --output type=local,dest=lyon-out lyon-dist
+      - name: Boot Lyon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          python3 lyon-dist/src/boot-check.py lyon-out
+      - name: Prepare checksums
+        run: |
+          cd lyon-out
+          sha256sum lyon-kernel lyon-initramfs.cpio.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lyon-amd64
+          path: lyon-out/
+      - name: Publish Lyon 0.1.0
+        if: github.ref == 'refs/heads/release/lyon-0.1.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create lyon-v0.1.0 --target "$GITHUB_SHA" --latest=false \
+            --title "Lyon 0.1.0" --notes "A minimal Linux environment with Bash, BASIC, x86-64 assembly and C. Boot the kernel with the initramfs using rdinit=/init. The root filesystem is temporary. See the source tree for build details." \
+            lyon-out/lyon-kernel lyon-out/lyon-initramfs.cpio.gz lyon-out/SHA256SUMS
