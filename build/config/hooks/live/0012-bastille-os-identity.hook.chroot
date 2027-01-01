@@ -12,7 +12,6 @@ cat > /etc/os-release <<EOF
 PRETTY_NAME="Bastille OS $version ($codename)"
 NAME="Bastille OS"
 ID=bastille
-ID_LIKE=debian
 VERSION="$version ($codename)"
 VERSION_ID="$version"
 VERSION_CODENAME=$codename
