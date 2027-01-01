@@ -1,0 +1,31 @@
+name: Check Bastille identity
+
+on:
+  push:
+    branches: [release/2.2.1, fix/bastille-fastfetch-identity]
+    paths:
+      - 'build/config/hooks/live/0012-bastille-os-identity.hook.chroot'
+      - '.github/workflows/check-bastille-identity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check fastfetch in Debian container
+        run: |
+          docker run --rm -v "$PWD:/source:ro" debian:trixie-slim sh -eu -c '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends fastfetch
+            mkdir -p /etc/bastille
+            echo 2.2.1 > /etc/bastille/version
+            echo Crab > /etc/bastille/codename
+            sh /source/build/config/hooks/live/0012-bastille-os-identity.hook.chroot
+            result=$(fastfetch --logo none --structure OS)
+            echo "$result"
+            echo "$result" | grep -F "Bastille OS 2.2.1"
+            if echo "$result" | grep -F Debian; then exit 1; fi
+          '
