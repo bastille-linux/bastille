@@ -26,7 +26,7 @@ try:
             if not chunk:
                 raise RuntimeError("QEMU exited before the check completed")
             output.extend(chunk)
-            if not sent and b"lyon:/root" in output:
+            if not sent and b"lyon:~" in output:
                 process.stdin.write(b"figure-it-out\n")
                 process.stdin.flush()
                 sent = True
