@@ -1,6 +1,6 @@
 FROM debian:trixie-slim AS build
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    bash gcc libc6-dev binutils nasm bwbasic python3 cpio gzip linux-image-amd64 \
+    bash gcc libc6-dev binutils nasm bwbasic fastfetch python3 cpio gzip linux-image-amd64 \
     && rm -rf /var/lib/apt/lists/*
 COPY src /src
 RUN gcc -static -Os -s -o /init /src/init.c && python3 /src/rootfs.py

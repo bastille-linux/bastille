@@ -18,6 +18,7 @@ selector = selectors.DefaultSelector()
 selector.register(process.stdout, selectors.EVENT_READ)
 output = bytearray()
 sent = False
+fetch_sent = False
 deadline = time.monotonic() + 180
 try:
     while time.monotonic() < deadline:
@@ -31,8 +32,15 @@ try:
                 process.stdin.flush()
                 sent = True
                 output.clear()
-            if sent and b"fuck you, no documentation" in output:
-                print("Lyon booted and figure-it-out returned the expected text")
+            if sent and not fetch_sent and b"fuck you, no documentation" in output:
+                process.stdin.write(b"fastfetch --logo none --structure OS\n")
+                process.stdin.flush()
+                fetch_sent = True
+                output.clear()
+            if fetch_sent and b"Lyon 0.1.1" in output:
+                if b"Debian" in output:
+                    raise RuntimeError("fastfetch reported Debian")
+                print("Lyon booted and fastfetch reported Lyon")
                 sys.exit(0)
     raise RuntimeError("Timed out waiting for Lyon")
 finally:

@@ -36,8 +36,13 @@ for source, dest in (
     ("/usr/bin/ld", "/usr/bin/ld"),
     ("/usr/bin/nasm", "/usr/bin/asm"),
     ("/usr/bin/bwbasic", "/usr/bin/basic"),
+    ("/usr/bin/fastfetch", "/usr/bin/fastfetch"),
 ):
     copy_file(source, dest)
+
+(root / "etc/os-release").write_text(
+    'NAME="Lyon"\nPRETTY_NAME="Lyon 0.1.1"\nID=lyon\nVERSION="0.1.1"\nVERSION_ID=0.1.1\n'
+)
 
 subprocess.run(["gcc", "-static", "-Os", "-s", "/src/figure-it-out.c",
                 "-o", str(root / "usr/bin/figure-it-out")], check=True)
@@ -53,7 +58,7 @@ for pattern in ("*.so*", "*.o", "*.a"):
 
 # Include the dynamic loader and libraries required by the retained programs.
 # ldd is used only on binaries installed from the distribution's packages.
-programs = [Path("/usr/bin") / n for n in ("bash", "gcc", "as", "ld", "nasm", "bwbasic")]
+programs = [Path("/usr/bin") / n for n in ("bash", "gcc", "as", "ld", "nasm", "bwbasic", "fastfetch")]
 for directory in (Path("/usr/lib/gcc"), Path("/usr/libexec/gcc")):
     if directory.exists():
         programs.extend(p for p in directory.rglob("*") if p.is_file() and os.access(p, os.X_OK))

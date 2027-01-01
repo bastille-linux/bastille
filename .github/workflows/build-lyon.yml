@@ -2,9 +2,10 @@ name: Build Lyon
 
 on:
   push:
-    branches: [release/lyon-0.1.0]
+    branches: [release/lyon-0.1.1]
     paths:
       - 'lyon-dist/**'
+      - 'build/config/hooks/live/0012-bastille-os-identity.hook.chroot'
       - '.github/workflows/build-lyon.yml'
   workflow_dispatch:
 
@@ -33,11 +34,11 @@ jobs:
         with:
           name: lyon-amd64
           path: lyon-out/
-      - name: Publish Lyon 0.1.0
-        if: github.ref == 'refs/heads/release/lyon-0.1.0'
+      - name: Publish Lyon 0.1.1
+        if: github.ref == 'refs/heads/release/lyon-0.1.1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create lyon-v0.1.0 --target "$GITHUB_SHA" --latest=false \
-            --title "Lyon 0.1.0" --notes "A minimal Linux environment with Bash, BASIC, x86-64 assembly and C. Boot the kernel with the initramfs using rdinit=/init. The root filesystem is temporary. See the source tree for build details." \
+          gh release create lyon-v0.1.1 --target "$GITHUB_SHA" --latest=false \
+            --title "Lyon 0.1.1" --notes "A minimal Linux environment with Bash, BASIC, x86-64 assembly and C. Boot the kernel with the initramfs using rdinit=/init. The root filesystem is temporary. See the source tree for build details." \
             lyon-out/lyon-kernel lyon-out/lyon-initramfs.cpio.gz lyon-out/SHA256SUMS

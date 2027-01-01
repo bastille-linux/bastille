@@ -7,7 +7,7 @@ Lyon command is `figure-it-out`, which prints exactly:
 
 The language tools are Bash, BASIC (Bywater BASIC), x86-64 assembly (NASM),
 and C (GCC). No standalone core utilities, package manager, Git, network
-client, or editor are installed. GCC also needs its assembler and linker
+client, or editor are installed. Fastfetch is included to report system identity. GCC also needs its assembler and linker
 (`as` and `ld`). Bash itself has shell builtins; common interactive helpers
 are disabled in the initial shell, but users can re-enable them or start a
 fresh Bash. This is a challenge environment, not a security boundary.
